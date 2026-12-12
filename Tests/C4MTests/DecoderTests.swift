@@ -94,16 +94,34 @@ struct DecoderTests {
         #expect(m.base == id)
     }
 
-    @Test("External base reference defers verification for all checkpoints")
-    func externalBaseDefersAllCheckpoints() throws {
-        // A stream that opens with a first-line external base reference and
-        // carries TWO checkpoints (the appended-diff shape). The boundary IDs
-        // are bogus and can never match a base-less fold — but verification
-        // is deferred to the resolver that fetches the base, so decode must
-        // succeed regardless. Regression for the libc4-found deferral bug:
-        // applyPatch builds a fresh manifest that drops `base`, which
-        // previously re-enabled verification at the second checkpoint.
-        // (Mirrors Go TestDecodeExternalBaseDefersAllCheckpoints.)
+    @Test("External base reference defers verification of the checkpoint after its section")
+    func externalBaseDefersCheckpoint() throws {
+        // A first-line external base, one section, then a checkpoint. The
+        // checkpoint is bogus and can never match a base-less state, but
+        // verification is deferred to the resolver that fetches the base, so
+        // decode succeeds and keeps the base.
+        let baseID = C4ID.identify(string: "external base manifest")
+        let bogus1 = C4ID.identify(string: "bogus checkpoint one")
+        let input = """
+        \(baseID.string)
+        -rw-r--r-- 2024-01-01T00:00:00Z 100 a.txt -
+        \(bogus1.string)
+        """
+
+        let m = try Manifest.unmarshal(input)
+        #expect(m.entries.count == 1)
+        #expect(m.base == baseID)
+    }
+
+    @Test("External base reference with two sections is refused, naming the base")
+    func externalBaseTwoSectionsRefused() throws {
+        // The appended-diff shape: a first-line external base and TWO
+        // sections. Until 1.0.27 this decoded to both sections applied to
+        // each other without the base (a.txt and b.txt, the base's entries
+        // missing), deferring both checkpoints. Each section is a patch over
+        // the state the ones before it made, starting from the base, so it
+        // is refused naming the base, as core release/1.0.27's Decode
+        // refuses it. The shared ChainBaseVector pins the same rule.
         let baseID = C4ID.identify(string: "external base manifest")
         let bogus1 = C4ID.identify(string: "bogus checkpoint one")
         let bogus2 = C4ID.identify(string: "bogus checkpoint two")
@@ -115,9 +133,12 @@ struct DecoderTests {
         \(bogus2.string)
         """
 
-        let m = try Manifest.unmarshal(input)
-        #expect(m.entries.count == 2)
-        #expect(m.base == baseID)
+        do {
+            let m = try Manifest.unmarshal(input)
+            Issue.record("expected a refusal naming the base, got \(m.entries.map(\.name))")
+        } catch {
+            #expect("\(error)".contains(baseID.string), "\(error)")
+        }
     }
 
     @Test("Directive lines rejected")
