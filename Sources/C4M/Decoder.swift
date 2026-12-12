@@ -102,6 +102,15 @@ public struct Decoder: Sendable {
                 throw C4MError.invalidEntry(lineIndex, "directives not supported: \(trimmed)")
             }
 
+            // A second section over an external base resolves only onto the
+            // base, which the decoder doesn't have, so it is refused, naming
+            // the base, as core's Decode refuses it. Through 1.0.26 the
+            // sections were applied to each other without the base's
+            // entries, silently.
+            if patchMode, externalBase, let base = manifest.base {
+                throw C4MError.invalidEntry(lineIndex, "unresolved external base \(base.string): more than one section follows it, and they resolve only onto the base")
+            }
+
             // Parse as a normal entry
             let entry = try parseEntryLine(line)
             section.append(entry)
