@@ -122,6 +122,35 @@ struct SubtractAncestorsTests {
         #expect(sub.timestamp == Self.clock)
     }
 
+    @Test("a folder changed above a changed folder is derived from that one's final line")
+    func nestedChange() throws {
+        // deep/ holds leaf.txt and other.txt; removing leaf.txt changes deep/
+        // and so sub/, whose listing must read deep/'s final line.
+        var base = try Self.base()
+        let at = base.entries.firstIndex { $0.name == "leaf.txt" }!
+        base.entries.insert(Entry(mode: .file644, timestamp: base.entries[at].timestamp, size: 2, name: "other.txt",
+                                  c4id: C4ID.identify(string: "o\n"), depth: 2), at: at + 1)
+        let r = subtract(Self.part(base, ["sub/deep/leaf.txt"]), from: base, now: Self.now)
+        try Self.readsBackAsMeant(r, ["sub/", "sub/deep/", "sub/deep/other.txt", "sub/gone.txt", "sub/mid.txt", "top.txt"])
+        func listingID(_ folder: String) -> C4ID {
+            var listing = Manifest()
+            var stack: [String] = []
+            for e in r.entries {
+                while stack.count > e.depth { stack.removeLast() }
+                if stack.joined() == folder {
+                    var c = e
+                    c.depth = 0
+                    listing.addEntry(c)
+                }
+                if e.isDir { stack.append(e.name) }
+            }
+            return listing.computeC4ID()
+        }
+        #expect(Self.line(r, "sub/deep/")?.c4id == listingID("sub/deep/"))
+        #expect(Self.line(r, "sub/")?.c4id == listingID("sub/"))
+        #expect(Self.line(r, "sub/deep/")?.timestamp == Self.clock)
+    }
+
     @Test("removing nothing gives the base; the base is unchanged")
     func removingNothing() throws {
         let base = try Self.base()
