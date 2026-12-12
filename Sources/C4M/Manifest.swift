@@ -367,7 +367,7 @@ public struct Manifest: Sendable, Codable {
 
     /// Nil-infectious: any child with null size -> parent is null.
     /// Includes the byte length of the directory's canonical c4m content.
-    private func calculateDirectorySize(_ indices: [Int]) -> Int64 {
+    func calculateDirectorySize(_ indices: [Int]) -> Int64 {
         var total: Int64 = 0
         for idx in indices {
             if entries[idx].size < 0 { return -1 }

@@ -1,6 +1,8 @@
 import Foundation
 
-/// Result of comparing two manifests.
+/// Result of comparing two manifests. Each part is the set of entries in
+/// that category, each at its depth in its own manifest, with none of the
+/// folders above it: a set of differences, not a c4m to write.
 public struct DiffResult: Sendable {
     /// Entries present only in the right-hand manifest.
     public var added: Manifest
@@ -94,15 +96,101 @@ public func intersect(_ manifests: Manifest...) -> Manifest {
     return manifestFromPaths(common, lists: manifests.map(\.rangeData))
 }
 
-/// Remove entries in `remove` from `from`.
-/// Paths are full paths compared as bytes, as in diff.
+/// The c4m of the filesystem holding what remains of `base` once the
+/// entries of `remove` are taken out: every remaining entry and every
+/// folder above one (a folder named in `remove` stays while anything under
+/// it remains). Paths are full paths compared as bytes, as in diff. See
+/// `keepWithAncestors` for what it states.
+///
+/// Through 1.0.26 it placed each remaining entry by its own path and added
+/// no folder above it, so removing a folder's line while its children
+/// remained wrote them where they read back under another folder, or under
+/// none.
 public func subtract(_ remove: Manifest, from base: Manifest) -> Manifest {
-    let removePaths = entryPaths(remove.entries)
-    var kept = entryPaths(base.entries)
-    for key in removePaths.keys {
-        kept.removeValue(forKey: key)
+    subtract(remove, from: base, now: Date())
+}
+
+/// subtract at a given time of the call (tests give it).
+func subtract(_ remove: Manifest, from base: Manifest, now: Date) -> Manifest {
+    let removePaths = Set(entryPaths(remove.entries).keys)
+    return keepWithAncestors(base, now: now) { key, _ in !removePaths.contains(key) }
+}
+
+/// The c4m of the filesystem holding exactly the entries of `base` that
+/// `keep` selects (given each entry's full path, as bytes) and every folder
+/// above one, each base's line:
+///
+/// - a file, link or range keeps its line as stated, nulls included, and a
+///   kept range its ID list;
+/// - a folder keeps its mode; its size and C4 ID are derived from what the
+///   result holds, never copied. Its C4 ID is that of its listing (no folder
+///   in the result is carried by reference), so a folder left with nothing
+///   is size 0 with the empty listing's C4 ID;
+/// - a folder whose derived C4 ID equals base's for it is unchanged and
+///   keeps its stated time, a null one included; any other takes `now`, in
+///   whole seconds. No time is derived from contents.
+///
+/// It is the rule of the Go reference's filters and c4 intersect.
+func keepWithAncestors(_ base: Manifest, now: Date, keep: (ByteKey, Entry) -> Bool) -> Manifest {
+    var paths: [String] = []
+    var stack: [String] = []
+    var present = Set<ByteKey>()
+    for e in base.entries {
+        while stack.count > e.depth { stack.removeLast() }
+        let p = stack.joined() + e.name
+        paths.append(p)
+        if e.isDir { stack.append(e.name) }
+        if !keep(ByteKey(p), e) { continue }
+        var q = p
+        while !q.isEmpty && !present.contains(ByteKey(q)) {
+            present.insert(ByteKey(q))
+            q = parentPath(q)
+        }
     }
-    return manifestFromPaths(kept, lists: [base.rangeData])
+    var result = Manifest()
+    if present.isEmpty { return result }
+    let callTime = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
+    var dirs: [(index: Int, stated: Entry)] = []
+    for (i, e) in base.entries.enumerated() where present.contains(ByteKey(paths[i])) {
+        if e.isDir { dirs.append((result.entries.count, e)) }
+        result.addEntry(e)
+    }
+    // Deepest first, so each listing is read with its children's final
+    // lines; a folder's time doesn't enter its own C4 ID, only its parent's,
+    // so it is set once its C4 ID is known.
+    for d in dirs.sorted(by: { result.entries[$0.index].depth > result.entries[$1.index].depth }) {
+        let i = d.index
+        let depth = result.entries[i].depth
+        var kids: [Int] = []
+        var j = i + 1
+        while j < result.entries.count && result.entries[j].depth > depth {
+            if result.entries[j].depth == depth + 1 { kids.append(j) }
+            j += 1
+        }
+        var listing = Manifest()
+        var scope = Manifest()
+        scope.addEntry(result.entries[i])
+        for k in kids {
+            var child = result.entries[k]
+            child.depth = 0
+            listing.addEntry(child)
+            scope.addEntry(child)
+        }
+        let id = listing.computeC4ID()
+        result.entries[i].c4id = id
+        result.entries[i].size = kids.isEmpty ? 0 : scope.calculateDirectorySize(Array(1...kids.count))
+        if id != d.stated.c4id { result.entries[i].timestamp = callTime }
+    }
+    result.rangeData = rangeData(for: result.entries, from: [base.rangeData])
+    return result
+}
+
+/// The full path of p's parent folder ("a/b/" for "a/b/c" and for
+/// "a/b/c/"), or "" at the root.
+private func parentPath(_ p: String) -> String {
+    let clean = p.hasSuffix("/") ? String(p.dropLast()) : p
+    guard let idx = clean.lastIndex(of: "/") else { return "" }
+    return String(clean[...idx])
 }
 
 /// A manifest of the entries at these full paths, each named and placed by
