@@ -12,3 +12,4 @@ Tests/C4MTests/ChildlessDirVector/* -text
 Tests/C4MTests/SequenceNullSizeVector/* -text
 Tests/C4MTests/SequenceSizeVector/* -text
 Tests/C4MTests/RangeDataVector/* -text
+Tests/C4MTests/ChainBaseVector/* -text
