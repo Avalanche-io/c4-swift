@@ -414,7 +414,7 @@ public struct Decoder: Sendable {
         // UTF-8 cannot be held exactly in a String: through 1.0.26 it read as
         // its escaped text, a different name and C4 ID, with no error. It is
         // refused, naming the line, until it is decided whether c4m-swift
-        // carries names as bytes (with Joshua; SafeName vector).
+        // carries names as bytes (with the maintainer; SafeName vector).
         guard let unescapedName = unsafeNameExact(name) else {
             throw C4MError.invalidEntry(lineNum, "name '\(name)' decodes to bytes that are not UTF-8, which a Swift String cannot hold exactly")
         }

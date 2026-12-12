@@ -77,9 +77,9 @@ struct NameRuleVectorTests {
 
     /// The encoder half is held: `Encoder.encode` returns `String` and cannot
     /// refuse without becoming `throws`, a breaking change to a published
-    /// API, which is a release decision put to Joshua (2026-11-11). Until it
+    /// API, which is a release decision put to the maintainer (2026-11-11). Until it
     /// is decided the encoder writes these names raw, as through 1.0.26.
-    @Test("the encoder refuses a forbidden name", .disabled("held: Encoder.encode() throws is a breaking API change, awaiting Joshua's decision"))
+    @Test("the encoder refuses a forbidden name", .disabled("held: Encoder.encode() throws is a breaking API change, awaiting the maintainer's decision"))
     func encoderRefuses() {
         for name in Self.cases.values {
             var m = Manifest()

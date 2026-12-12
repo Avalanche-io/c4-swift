@@ -8,7 +8,7 @@ import Foundation
 /// String cannot hold exactly. Through 1.0.26 c4m-swift read each as its
 /// escaped text, a different name and C4 ID, with no error. They are refused
 /// now, naming the line, until it is decided whether c4m-swift carries names
-/// as bytes (with Joshua).
+/// as bytes (with the maintainer).
 @Suite("SafeName Vector Conformance")
 struct SafeNameVectorTests {
     static let invalid = ["invalid-ff", "lone-continuation", "overlong-nul", "surrogate"]
