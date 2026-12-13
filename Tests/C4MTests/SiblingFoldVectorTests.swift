@@ -1,0 +1,49 @@
+import Testing
+import Foundation
+@testable import C4M
+
+/// Frames fold only among the files of one folder. SiblingFoldVector/ holds
+/// the Go reference's scans of trees whose frame names repeat across
+/// folders (see its README.md): `c4 id` and `c4 id -S`.
+///
+/// Through 1.0.26 detectSequences grouped frames by depth and name, so
+/// frames in sibling folders at one depth were pooled: a render split over
+/// part1/ and part2/ became one range in part1/ with part2/ holding nothing,
+/// and two shots numbered alike both took the second shot's frames, as the
+/// Go reference's scanner did before its own fix.
+@Suite("Sibling Fold Vector Conformance")
+struct SiblingFoldVectorTests {
+
+    static let cases = ["shots", "two", "split", "continuation", "deep", "samenumbers", "samecontent", "noframes"]
+
+    static func text(_ name: String) throws -> String {
+        let url = try #require(Bundle.module.url(forResource: name, withExtension: "c4m", subdirectory: "SiblingFoldVector"))
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    /// Each entry's full path, in order, duplicates kept.
+    static func paths(_ m: Manifest) -> [String] {
+        var stack: [String] = []
+        var out: [String] = []
+        for e in m.entries {
+            while stack.count > e.depth { stack.removeLast() }
+            out.append(stack.joined() + e.name)
+            if e.isDir { stack.append(e.name) }
+        }
+        return out
+    }
+
+    @Test("the fold puts every file and range where the Go reference's -S scan has it, with the same line", arguments: cases)
+    func foldGroupsOnlySiblings(_ name: String) throws {
+        let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded")))
+        let scan = try Manifest.unmarshal(try Self.text(name))
+        let got = Self.paths(folded), want = Self.paths(scan)
+        try #require(got == want, "paths \(got), want \(want)")
+        for (a, b) in zip(folded.entries, scan.entries) where !a.isDir {
+            var x = a, y = b
+            x.depth = 0
+            y.depth = 0
+            #expect(x.description == y.description, "\(a.name)")
+        }
+    }
+}

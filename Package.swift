@@ -18,7 +18,7 @@ let package = Package(
         .testTarget(
             name: "C4MTests",
             dependencies: ["C4M"],
-            resources: [.copy("Vectors"), .copy("EpochSecondVector"), .copy("ChainVector"), .copy("DeepenVector"), .copy("LinkTargetVector"), .copy("BackslashNameVector"), .copy("DamagedLineVector"), .copy("UnicodeNameVector"), .copy("NameRuleVector"), .copy("NameEscapeVector"), .copy("SafeNameVector"), .copy("ChildlessDirVector"), .copy("SequenceNullSizeVector"), .copy("SequenceSizeVector"), .copy("RangeDataVector"), .copy("ChainBaseVector"), .copy("SubtractVector"), .copy("FolderTimeVector"), .copy("MergeVector")]
+            resources: [.copy("Vectors"), .copy("EpochSecondVector"), .copy("ChainVector"), .copy("DeepenVector"), .copy("LinkTargetVector"), .copy("BackslashNameVector"), .copy("DamagedLineVector"), .copy("UnicodeNameVector"), .copy("NameRuleVector"), .copy("NameEscapeVector"), .copy("SafeNameVector"), .copy("ChildlessDirVector"), .copy("SequenceNullSizeVector"), .copy("SequenceSizeVector"), .copy("RangeDataVector"), .copy("ChainBaseVector"), .copy("SubtractVector"), .copy("FolderTimeVector"), .copy("MergeVector"), .copy("SiblingFoldVector")]
         ),
     ]
 )
