@@ -51,6 +51,12 @@ struct SequenceSizeVectorTests {
         #expect(folded.rangeData[r.c4id!].map { $0.utf8.count } == 3 * 90)
     }
 
+    @Test("folding frames.c4m alone writes folded.c4m byte for byte: the fold derives sub/ from its folded listing")
+    func foldAloneWritesFolded() throws {
+        let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("frames")), minLength: 3)
+        #expect(try folded.marshal() == (try Self.text("folded")))
+    }
+
     @Test("folding frames.c4m and deriving sub/ from its folded listing writes folded.c4m byte for byte")
     func foldWritesFolded() throws {
         let folded = try Self.derive(detectSequences(in: try Manifest.unmarshal(try Self.text("frames")), minLength: 3))
