@@ -248,7 +248,8 @@ public struct Manifest: Sendable, Codable {
         }
     }
 
-    /// Return just the paths from the manifest.
+    /// The entries' names, sorted: each entry's bare name, not its full path
+    /// (as Go's `PathList`), so a name used in two folders appears twice.
     public var pathList: [String] { entries.map(\.name).sorted() }
 
     // MARK: - Hierarchical Sort

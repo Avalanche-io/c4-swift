@@ -129,7 +129,7 @@ let readme = manifest.getEntry(path: "src/README.md")
 let byName = manifest.getByName("README.md")
 let topLevel = manifest.root
 let atDepth2 = manifest.entriesAtDepth(2)
-let paths = manifest.pathList
+let names = manifest.pathList          // entry names (not full paths), sorted
 ```
 
 ### Entry
