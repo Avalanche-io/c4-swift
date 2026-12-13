@@ -118,7 +118,7 @@ let manifestID = manifest.computeC4ID()
 var m = manifest
 m.sortEntries()
 
-// Canonicalize (propagate metadata from children to parents)
+// Canonicalize (derive null folder sizes from children; a folder's time is its own)
 m.canonicalize()
 
 // Validate for structural correctness

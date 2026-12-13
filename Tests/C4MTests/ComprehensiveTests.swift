@@ -342,7 +342,7 @@ struct ComprehensiveTests {
         #expect(unread.timestamp == ts)
     }
 
-    @Test("canonicalize: all children have values, parent inherits sum and max time")
+    @Test("canonicalize: all children have values, parent inherits their sum and keeps its own null time")
     func canonicalizePropagation() {
         let ts1 = Date(timeIntervalSince1970: 1704067200)
         let ts2 = Date(timeIntervalSince1970: 1704067300)
@@ -360,6 +360,8 @@ struct ComprehensiveTests {
         let childrenSize: Int64 = children.reduce(0) { $0 + $1.size }
         let c4mContentSize: Int64 = children.reduce(0) { $0 + Int64($1.canonical.utf8.count) + 1 }
         #expect(dir.size == childrenSize + c4mContentSize)
-        #expect(dir.timestamp == ts2)
+        // A directory's time is its own: a null one stays null, never the
+        // newest child's (core #226). Through 1.0.26 it became ts2 here.
+        #expect(Entry.timestampIsNull(dir.timestamp))
     }
 }

@@ -316,6 +316,12 @@ public struct Manifest: Sendable, Codable {
 
     // MARK: - Metadata Propagation
 
+    /// Resolves each null directory size from the directory's children,
+    /// deepest first. A directory's timestamp is never touched: it is the
+    /// directory's own modification time, never derived from its contents,
+    /// so a null one stays null (the maintainer, 2026-11-24; c4 core #226).
+    /// Through 1.0.26 a null directory timestamp was filled with the newest
+    /// time among its children.
     private mutating func propagateMetadata() {
         for i in stride(from: entries.count - 1, through: 0, by: -1) {
             if !entries[i].isDir { continue }
@@ -339,16 +345,9 @@ public struct Manifest: Sendable, Codable {
                 continue
             }
 
-            if !entries[i].hasNullValues { continue }
-
-            // Propagate size (nil-infectious)
+            // Derive size (nil-infectious)
             if entries[i].size < 0 {
                 entries[i].size = calculateDirectorySize(childIndices)
-            }
-
-            // Propagate timestamp (nil-infectious)
-            if Entry.timestampIsNull(entries[i].timestamp) {
-                entries[i].timestamp = getMostRecentModtime(childIndices)
             }
         }
     }
@@ -380,20 +379,6 @@ public struct Manifest: Sendable, Codable {
             total += Int64(line.utf8.count) + 1 // +1 for '\n'
         }
         return total
-    }
-
-    /// Nil-infectious: any child with null timestamp -> parent is null.
-    private func getMostRecentModtime(_ indices: [Int]) -> Date {
-        var mostRecent = Date.distantPast
-        for idx in indices {
-            if Entry.timestampIsNull(entries[idx].timestamp) {
-                return Entry.nullTimestamp
-            }
-            if entries[idx].timestamp > mostRecent {
-                mostRecent = entries[idx].timestamp
-            }
-        }
-        return mostRecent == Date.distantPast ? Entry.nullTimestamp : mostRecent
     }
 
     // MARK: - Tree Index
