@@ -299,14 +299,30 @@ public func detectSequences(in manifest: Manifest, minLength: Int = 3) -> Manife
     // Second pass: emit entries in original order, replacing sequences in-place.
     // Entry is a value type, so every entry passed through is a copy: the
     // result shares nothing with the input (c4 #162 needs no port here).
+    //
+    // Every folder above a range this fold made lists the range, not its
+    // frames, so it is a different folder (ruled 2026-11-13 by the
+    // maintainer: "A folded sequence is a different thing then the original
+    // listing"): its size and C4 ID are derived from the folded listing, and
+    // its time stays its own, as the Go reference's c4 id -S scans it. A
+    // folder with no range made under it keeps its line. Through 1.0.26 every
+    // folder kept the unfolded input's size and C4 ID, so a tree with a range
+    // below its root had a description ID the Go reference never gives.
     var result = Manifest(version: manifest.version, rangeData: rangeData)
+    var open: [(index: Int, statedID: C4ID?)] = []  // folders enclosing the next entry, outermost first
+    var changed = Set<Int>()  // result indices of folders above a range made here
+    var dirs: [(index: Int, statedID: C4ID?)] = []
     for (idx, entry) in manifest.entries.enumerated() {
+        while open.count > entry.depth { open.removeLast() }
         if let seqEntry = insertAt[idx] {
             result.addEntry(seqEntry)
+            for d in open where changed.insert(d.index).inserted { dirs.append(d) }
         }
         if skipIndices.contains(idx) { continue }
+        if entry.isDir { open.append((result.entries.count, entry.c4id)) }
         result.addEntry(entry)
     }
+    deriveDirs(&result, dirs, now: nil)
     // The lists of the ranges this fold made, and of the ranges the input
     // already held, which pass through unchanged (c4 #159). Through
     // 2026-11-16 an already-folded range lost its list here.

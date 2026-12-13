@@ -165,9 +165,14 @@ func keepWithAncestors(_ base: Manifest, now: Date, keep: (ByteKey, Entry) -> Bo
 /// A folder whose derived C4 ID equals its stated one is unchanged and keeps
 /// its stated time, a null one included; any other takes now, in whole
 /// seconds. No time is derived from contents. It is the one derivation
-/// keepWithAncestors and merge share, as the Go reference's deriveDirs.
-func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)], now: Date) {
-    let callTime = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
+/// keepWithAncestors, merge and detectSequences share, as the Go
+/// reference's deriveDirs.
+///
+/// With now nil every folder keeps its stated time: folding a range makes
+/// a different listing of the same folder on disk, whose time is its own
+/// (the Go reference's c4 id -S scans it), so detectSequences passes nil.
+func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)], now: Date?) {
+    let callTime = now.map { Date(timeIntervalSince1970: floor($0.timeIntervalSince1970)) }
     // Deepest first, so each listing is read with its children's final
     // lines; a folder's time doesn't enter its own C4 ID, only its parent's,
     // so it is set once its C4 ID is known.
@@ -192,7 +197,7 @@ func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)
         let id = listing.computeC4ID()
         result.entries[i].c4id = id
         result.entries[i].size = kids.isEmpty ? 0 : scope.calculateDirectorySize(Array(1...kids.count))
-        if id != d.statedID { result.entries[i].timestamp = callTime }
+        if let t = callTime, id != d.statedID { result.entries[i].timestamp = t }
     }
 }
 
