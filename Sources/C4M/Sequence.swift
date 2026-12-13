@@ -184,7 +184,14 @@ public func detectSequences(in manifest: Manifest, minLength: Int = 3) -> Manife
             enclosing.append(entry.name)
             continue
         }
-        if entry.isSequence { continue }
+        // A symbolic link is never a frame: it stays a line of its own, with
+        // its own target. Through 1.0.26 links were grouped with files of the
+        // same pattern, and three files beside three links folded into one
+        // range of regular files, so expanding it turned the links into
+        // files. The Go reference folds links into a range whose targets are
+        // one range expression, which can't be expanded one target per link;
+        // how a range of links is written is held for the maintainer.
+        if entry.isSequence || entry.isSymlink { continue }
 
         let nsRange = NSRange(entry.name.startIndex ..< entry.name.endIndex, in: entry.name)
         guard let match = framePattern.firstMatch(in: entry.name, range: nsRange) else { continue }
@@ -241,14 +248,13 @@ public func detectSequences(in manifest: Manifest, minLength: Int = 3) -> Manife
                 // The range's identity is the ordered list of its frames'
                 // C4 IDs, bare-concatenated. SPECIFICATION.md, "Media File
                 // Sequences": "Sequences with any null (uncomputed) member C4
-                // IDs cannot be folded", as in c4 core. A symlink frame's nil
-                // ID is listed as is, as core lists it.
+                // IDs cannot be folded", as in c4 core.
                 var idList = ""
                 var hasNilID = false
                 for idx in indicesInRange {
                     let entry = manifest.entries[idx]
                     let id = entry.c4id ?? .void
-                    if id.isNil && !entry.isSymlink { hasNilID = true }
+                    if id.isNil { hasNilID = true }
                     idList += id.string
                     // A frame whose size is unknown makes the total unknown,
                     // as a null child does a directory's size. Through
