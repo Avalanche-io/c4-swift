@@ -64,19 +64,22 @@ struct RangeRoundtripVectorTests {
         }
     }
 
-    @Test("a folder with no range made under it keeps its stated line, even a size its children don't give")
+    @Test("a folder with no range made under it keeps its stated line, before or after the range's folder")
     func folderWithoutARangeKeepsItsLine() throws {
         var m = try Manifest.unmarshal(try Self.text("down2.unfolded", "RangeRoundtripUnfolded"))
-        let seq = try #require(m.entries.first { $0.name == "seq/" })
+        let seq = try #require(m.entries.firstIndex { $0.name == "seq/" })
         let readme = try #require(m.entries.first { $0.name == "readme.txt" })
-        let other = Entry(mode: seq.mode, timestamp: seq.timestamp, size: 12345, name: "zz/", c4id: readme.c4id, depth: 0)
         var child = readme
         child.depth = 1
-        m.addEntry(other)
+        // Each stated with a size its children don't give, so a derivation shows.
+        let before = Entry(mode: m.entries[seq].mode, timestamp: m.entries[seq].timestamp, size: 12345, name: "aa/", c4id: readme.c4id, depth: 0)
+        let after = Entry(mode: m.entries[seq].mode, timestamp: m.entries[seq].timestamp, size: 54321, name: "zz/", c4id: readme.c4id, depth: 0)
+        m.entries.insert(contentsOf: [before, child], at: seq)
+        m.addEntry(after)
         m.addEntry(child)
         let folded = detectSequences(in: m)
-        let got = try #require(folded.entries.first { $0.name == "zz/" })
-        #expect(got == other)
+        #expect(folded.entries.first { $0.name == "aa/" } == before)
+        #expect(folded.entries.first { $0.name == "zz/" } == after)
         #expect(folded.entries.first { $0.name == "seq/" }?.size == 581)
     }
 }
