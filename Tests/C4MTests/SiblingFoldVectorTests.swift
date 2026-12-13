@@ -52,4 +52,22 @@ struct SiblingFoldVectorTests {
         let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded")))
         #expect(try folded.marshal() == (try Self.text(name)))
     }
+
+    @Test("a folder's frames listed before and after its subfolder fold as one range")
+    func framesAroundASubfolder() throws {
+        let t = Date(timeIntervalSince1970: 1_767_323_040)
+        func file(_ n: String, _ d: Int) -> Entry {
+            Entry(mode: FileMode(rawValue: 0o644), timestamp: t, size: Int64(n.utf8.count), name: n, c4id: C4ID.identify(string: n), depth: d)
+        }
+        var m = Manifest()
+        m.addEntry(Entry(mode: FileMode(rawValue: 0x4000 | 0o755), timestamp: t, size: -1, name: "a/", depth: 0))
+        m.addEntry(file("f.0001.exr", 1))
+        m.addEntry(file("f.0002.exr", 1))
+        m.addEntry(Entry(mode: FileMode(rawValue: 0x4000 | 0o755), timestamp: t, size: -1, name: "sub/", depth: 1))
+        m.addEntry(file("g.txt", 2))
+        m.addEntry(file("f.0003.exr", 1))
+        let ranges = detectSequences(in: m).entries.filter(\.isSequence)
+        #expect(ranges.map(\.name) == ["f.[0001-0003].exr"])
+        #expect(ranges.first?.depth == 1)
+    }
 }
