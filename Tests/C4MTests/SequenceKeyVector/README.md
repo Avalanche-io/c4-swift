@@ -7,8 +7,8 @@ both scans; nothing here was written by hand. Two builds under umask 022
 and 077 scan to the same bytes.
 
 The scans were made with the Go reference built from its release/1.0.27
-line with every string field of its group key quoted (c4 commit 2abfd83,
-in c4 PR #287). The folder field is covered by `SiblingFoldVector`.
+line with every string field of its group key quoted (c4 PR #287,
+release/1.0.27 355b51b). The folder field is covered by `SiblingFoldVector`.
 
 | Folder      | What it holds                                   | `c4 id -S` gives                            |
 | ----------- | ----------------------------------------------- | ------------------------------------------- |
