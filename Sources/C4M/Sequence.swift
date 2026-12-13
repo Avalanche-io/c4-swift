@@ -199,7 +199,12 @@ public func detectSequences(in manifest: Manifest, minLength: Int = 3) -> Manife
 
         guard let frameNum = Int(numStr) else { continue }
 
-        let key = ByteKey("\(enclosing.joined())|\(entry.depth)|\(prefix)|\(suffix)|\(numStr.count)")
+        // Every string field carries its byte length, so no two field tuples
+        // share a key. Through 1.0.26 the fields were joined bare, and
+        // "f|" + "x" and "f" + "|x" made one group: f|0001x, f|0002x and
+        // f0003|x folded into a range naming two files that don't exist.
+        func field(_ s: String) -> String { "\(s.utf8.count):\(s)" }
+        let key = ByteKey("\(field(enclosing.joined()))|\(entry.depth)|\(field(prefix))|\(field(suffix))|\(numStr.count)")
         entryFrame[idx] = FrameInfo(key: key, frameNum: frameNum)
 
         if groups[key] == nil {
