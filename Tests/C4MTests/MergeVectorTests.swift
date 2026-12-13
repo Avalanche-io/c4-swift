@@ -12,7 +12,7 @@ import Foundation
 /// input's size and C4 ID.
 @Suite("Merge vector")
 struct MergeVectorTests {
-    static let cases = ["content", "flat-add", "folder-both-add", "kind-deep", "kind-dir-file", "kind-file-dir", "nested", "null-id", "null-id-swapped"]
+    static let cases = ["content", "flat-add", "folder-both-add", "kind-deep", "kind-dir-file", "kind-file-dir", "nested", "null-id", "null-id-hardlink", "null-id-swapped"]
     static let clock = Date(timeIntervalSince1970: 1_767_614_400) // 2026-01-05T12:00:00Z
 
     static func text(_ name: String, _ file: String, _ ext: String) throws -> String {
