@@ -172,8 +172,19 @@ public func detectSequences(in manifest: Manifest, minLength: Int = 3) -> Manife
     var groups: [ByteKey: GroupInfo] = [:]  // keyed as bytes: NFC and NFD prefixes are two
     var entryFrame: [Int: FrameInfo] = [:]  // entry index -> frame info
 
+    // Frames fold only among the files of one folder: the key holds the
+    // path of the folders enclosing the entry. Through 1.0.26 it held the
+    // depth alone, so frames in sibling folders at one depth were pooled
+    // (a render split over part1/ and part2/ became one range in part1/,
+    // and two shots numbered alike lost their frames to each other).
+    var enclosing: [String] = []
     for (idx, entry) in manifest.entries.enumerated() {
-        if entry.isDir || entry.isSequence { continue }
+        while enclosing.count > entry.depth { enclosing.removeLast() }
+        if entry.isDir {
+            enclosing.append(entry.name)
+            continue
+        }
+        if entry.isSequence { continue }
 
         let nsRange = NSRange(entry.name.startIndex ..< entry.name.endIndex, in: entry.name)
         guard let match = framePattern.firstMatch(in: entry.name, range: nsRange) else { continue }
@@ -188,7 +199,7 @@ public func detectSequences(in manifest: Manifest, minLength: Int = 3) -> Manife
 
         guard let frameNum = Int(numStr) else { continue }
 
-        let key = ByteKey("\(entry.depth)|\(prefix)|\(suffix)|\(numStr.count)")
+        let key = ByteKey("\(enclosing.joined())|\(entry.depth)|\(prefix)|\(suffix)|\(numStr.count)")
         entryFrame[idx] = FrameInfo(key: key, frameNum: frameNum)
 
         if groups[key] == nil {
