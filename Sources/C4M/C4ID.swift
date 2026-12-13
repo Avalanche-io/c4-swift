@@ -67,7 +67,7 @@ public struct C4ID: Sendable, Hashable, Codable, CustomStringConvertible {
     /// canonical text first, so the ID named other bytes. A file's C4 ID
     /// summons exactly that file, and c4m text is no exception (the C4 rule
     /// of 2026-11-03). Kept on this line for code built against 1.0.26.
-    @available(*, deprecated, message: "This is identify(data:) since 1.0.27 and is removed in 1.1. For the ID of the description a c4m text holds use Manifest.unmarshal(data).computeC4ID().")
+    @available(*, deprecated, message: "This is identify(data:) since 1.0.27 and is to be removed in a later release. For the ID of the description a c4m text holds use Manifest.unmarshal(data).computeC4ID().")
     public static func identifyC4mAware(data: Data) -> C4ID {
         identify(data: data)
     }
