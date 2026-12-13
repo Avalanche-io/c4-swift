@@ -247,7 +247,7 @@ for conflict in result.conflicts {
 }
 ```
 
-The merge follows standard three-way semantics: unchanged entries pass through, single-side changes win, and both-sides-changed produces a conflict (resolved by most recent timestamp, but still reported).
+The merge follows the Go reference's `c4m.Merge`. Unchanged entries pass through and single-side changes win. When both sides change a file differently, the conflict is reported and both versions are kept: the newer under the name, the other as `NAME.conflict`. A file on one side and a folder of the same name on the other is reported as a conflict on that name, with both kept, so resolve every conflict before using the result. A file whose C4 ID is null is the same change as another only when their lines are identical. Every folder the merge changes states the size and C4 ID of what the result holds, and the time of the merge; a folder it doesn't change keeps its line.
 
 ### Patch Chains
 

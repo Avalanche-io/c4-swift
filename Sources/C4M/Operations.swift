@@ -149,12 +149,25 @@ func keepWithAncestors(_ base: Manifest, now: Date, keep: (ByteKey, Entry) -> Bo
     }
     var result = Manifest()
     if present.isEmpty { return result }
-    let callTime = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
-    var dirs: [(index: Int, stated: Entry)] = []
+    var dirs: [(index: Int, statedID: C4ID?)] = []
     for (i, e) in base.entries.enumerated() where present.contains(ByteKey(paths[i])) {
-        if e.isDir { dirs.append((result.entries.count, e)) }
+        if e.isDir { dirs.append((result.entries.count, e.c4id)) }
         result.addEntry(e)
     }
+    deriveDirs(&result, dirs, now: now)
+    result.rangeData = rangeData(for: result.entries, from: [base.rangeData])
+    return result
+}
+
+/// Gives each folder in dirs (an index into result, with the C4 ID its line
+/// stated) the size and C4 ID derived from what result holds under it: its
+/// C4 ID is that of its one-level listing, its size calculateDirectorySize's.
+/// A folder whose derived C4 ID equals its stated one is unchanged and keeps
+/// its stated time, a null one included; any other takes now, in whole
+/// seconds. No time is derived from contents. It is the one derivation
+/// keepWithAncestors and merge share, as the Go reference's deriveDirs.
+func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)], now: Date) {
+    let callTime = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
     // Deepest first, so each listing is read with its children's final
     // lines; a folder's time doesn't enter its own C4 ID, only its parent's,
     // so it is set once its C4 ID is known.
@@ -179,10 +192,8 @@ func keepWithAncestors(_ base: Manifest, now: Date, keep: (ByteKey, Entry) -> Bo
         let id = listing.computeC4ID()
         result.entries[i].c4id = id
         result.entries[i].size = kids.isEmpty ? 0 : scope.calculateDirectorySize(Array(1...kids.count))
-        if id != d.stated.c4id { result.entries[i].timestamp = callTime }
+        if id != d.statedID { result.entries[i].timestamp = callTime }
     }
-    result.rangeData = rangeData(for: result.entries, from: [base.rangeData])
-    return result
 }
 
 /// The full path of p's parent folder ("a/b/" for "a/b/c" and for
@@ -258,9 +269,30 @@ public struct MergeResult: Sendable {
     public var conflicts: [MergeConflict]
 }
 
-/// Perform a three-way merge of manifests.
+/// Perform a three-way merge of manifests, as the Go reference's c4m.Merge.
 /// base is the common ancestor. local and remote are the diverged states.
+///
+/// Every path is taken from the side that changed it relative to base; the
+/// same change on both sides is taken once. A file with two contents is a
+/// conflict: the newer entry keeps the name and the other is kept as
+/// NAME.conflict. A file on one side and a folder of the same name on the
+/// other is a conflict on that name, both entries kept as they are; the
+/// result then names both, which no folder can hold, so resolve every
+/// conflict before using it. Every folder the merge changes has the size
+/// and C4 ID derived from what the result holds and the time of the merge
+/// (deriveDirs); a folder it doesn't change, and one carried by reference
+/// (no children listed), keep their lines.
+///
+/// Through 1.0.26 merge kept only the newer of a file with two contents,
+/// reported no file-and-folder clash, took two files whose C4 IDs are null
+/// for the same change, and left a folder it changed with one input's size
+/// and C4 ID.
 public func merge(base: Manifest, local: Manifest, remote: Manifest) -> MergeResult {
+    merge(base: base, local: local, remote: remote, now: Date())
+}
+
+/// merge at a given time of the merge (tests give it).
+func merge(base: Manifest, local: Manifest, remote: Manifest, now: Date) -> MergeResult {
     let baseMap = entryPaths(base.entries)
     let localMap = entryPaths(local.entries)
     let remoteMap = entryPaths(remote.entries)
@@ -273,6 +305,17 @@ public func merge(base: Manifest, local: Manifest, remote: Manifest) -> MergeRes
 
     var merged: [ByteKey: Entry] = [:]
     var conflicts: [MergeConflict] = []
+
+    // A conflict keeps both versions: the newer under the name, the other
+    // under NAME.conflict; one side missing keeps the other.
+    func conflict(_ p: ByteKey, _ b: Entry?, _ l: Entry?, _ r: Entry?) {
+        conflicts.append(MergeConflict(path: p.string, baseEntry: b, localEntry: l, remoteEntry: r))
+        guard let l = l else { merged[p] = r!; return }
+        guard let r = r else { merged[p] = l; return }
+        let (winner, loser) = r.timestamp > l.timestamp ? (r, l) : (l, r)
+        merged[p] = winner
+        merged[ByteKey(conflictName(p.string))] = loser
+    }
 
     for p in allPaths.sorted() {
         let b = baseMap[p]
@@ -287,13 +330,7 @@ public func merge(base: Manifest, local: Manifest, remote: Manifest) -> MergeRes
             if mergeEqual(l!, r!) {
                 merged[p] = l!
             } else {
-                conflicts.append(MergeConflict(path: p.string, baseEntry: nil, localEntry: l, remoteEntry: r))
-                // Keep newer
-                if r!.timestamp > l!.timestamp {
-                    merged[p] = r!
-                } else {
-                    merged[p] = l!
-                }
+                conflict(p, nil, l, r)
             }
         } else if b != nil && l != nil && r != nil {
             let lChanged = !mergeEqual(b!, l!)
@@ -304,38 +341,76 @@ public func merge(base: Manifest, local: Manifest, remote: Manifest) -> MergeRes
                 merged[p] = l!
             } else if !lChanged && rChanged {
                 merged[p] = r!
+            } else if mergeEqual(l!, r!) {
+                merged[p] = l!
             } else {
-                if mergeEqual(l!, r!) {
-                    merged[p] = l!
-                } else {
-                    conflicts.append(MergeConflict(path: p.string, baseEntry: b, localEntry: l, remoteEntry: r))
-                    if r!.timestamp > l!.timestamp {
-                        merged[p] = r!
-                    } else {
-                        merged[p] = l!
-                    }
-                }
+                conflict(p, b, l, r)
             }
         } else if b != nil && l != nil && r == nil {
-            if mergeEqual(b!, l!) {
-                // Unchanged locally, remote deleted -> delete
-            } else {
-                conflicts.append(MergeConflict(path: p.string, baseEntry: b, localEntry: l, remoteEntry: nil))
-                merged[p] = l!
-            }
+            if !mergeEqual(b!, l!) { conflict(p, b, l, nil) } // modified here, removed there
         } else if b != nil && l == nil && r != nil {
-            if mergeEqual(b!, r!) {
-                // Unchanged remotely, local deleted -> delete
-            } else {
-                conflicts.append(MergeConflict(path: p.string, baseEntry: b, localEntry: nil, remoteEntry: r))
-                merged[p] = r!
-            }
+            if !mergeEqual(b!, r!) { conflict(p, b, nil, r) }
         }
         // Both deleted: agreement, omit from result
     }
 
-    // Rebuild manifest from paths
-    return MergeResult(merged: manifestFromPaths(merged, lists: [local.rangeData, remote.rangeData, base.rangeData]), conflicts: conflicts)
+    reportKindClashes(&conflicts, merged: merged, local: localMap, remote: remoteMap)
+    ensureFolders(&merged)
+
+    var result = manifestFromPaths(merged, lists: [local.rangeData, remote.rangeData, base.rangeData])
+    // Every folder with children listed is derived; one carried by
+    // reference keeps its line, as in the reference.
+    var dirs: [(index: Int, statedID: C4ID?)] = []
+    for (i, e) in result.entries.enumerated() where e.isDir {
+        if i + 1 < result.entries.count && result.entries[i + 1].depth > e.depth {
+            dirs.append((i, e.c4id))
+        }
+    }
+    deriveDirs(&result, dirs, now: now)
+    return MergeResult(merged: result, conflicts: conflicts)
+}
+
+private func conflictName(_ p: String) -> String {
+    p.hasSuffix("/") ? String(p.dropLast()) + ".conflict/" : p + ".conflict"
+}
+
+/// Reports each name the merge holds both as a file (p) and as a folder
+/// (p/), one from each side, as a conflict on p, both entries kept as they
+/// are. Where p already has a conflict it is completed rather than a second
+/// one recorded. As the reference's reportKindClashes.
+private func reportKindClashes(_ conflicts: inout [MergeConflict], merged: [ByteKey: Entry], local: [ByteKey: Entry], remote: [ByteKey: Entry]) {
+    let names = merged.keys.filter { !$0.string.hasSuffix("/") && merged[ByteKey($0.string + "/")] != nil }.sorted()
+    for key in names {
+        let p = key.string
+        let dir = ByteKey(p + "/")
+        let lf = local[key] != nil, ld = local[dir] != nil, rf = remote[key] != nil, rd = remote[dir] != nil
+        let l: Entry, r: Entry
+        if lf && !ld && rd && !rf { l = local[key]!; r = remote[dir]! }
+        else if ld && !lf && rf && !rd { l = local[dir]!; r = remote[key]! }
+        else { continue }
+        if let i = conflicts.firstIndex(where: { $0.path == p || $0.path == p + "/" }) {
+            conflicts[i].path = p
+            if conflicts[i].localEntry == nil { conflicts[i].localEntry = l }
+            if conflicts[i].remoteEntry == nil { conflicts[i].remoteEntry = r }
+        } else {
+            conflicts.append(MergeConflict(path: p, baseEntry: nil, localEntry: l, remoteEntry: r))
+        }
+    }
+}
+
+/// Adds a folder line for every folder the merged paths imply and none of
+/// the inputs stated; deriveDirs then states it.
+private func ensureFolders(_ merged: inout [ByteKey: Entry]) {
+    for key in Array(merged.keys) {
+        let parts = (key.string.hasSuffix("/") ? String(key.string.dropLast()) : key.string).split(separator: "/", omittingEmptySubsequences: false)
+        if parts.count < 2 { continue }
+        for i in 1..<parts.count {
+            let dir = ByteKey(parts[0..<i].joined(separator: "/") + "/")
+            if merged[dir] == nil {
+                merged[dir] = Entry(mode: .dir755, timestamp: Date(timeIntervalSince1970: 0), size: -1, name: String(parts[i - 1]) + "/", depth: i - 1)
+            }
+        }
+    }
 }
 
 // MARK: - Patch Application
@@ -437,7 +512,13 @@ private func mergeEqual(_ a: Entry, _ b: Entry) -> Bool {
     if a.isSymlink || b.isSymlink {
         return a.isSymlink == b.isSymlink && sameBytes(a.target, b.target)
     }
-    return a.c4id == b.c4id
+    // A file whose C4 ID is null names no content, so two such files are the
+    // same change only when their lines are identical: a null is "not
+    // known", never "the same". The reference compares C4 IDs alone.
+    guard let ai = a.c4id, let bi = b.c4id, !ai.isNil, !bi.isNil else {
+        return a.canonical == b.canonical
+    }
+    return ai == bi
 }
 
 /// Build full paths from flat entry list.
