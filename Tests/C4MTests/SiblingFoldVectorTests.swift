@@ -46,4 +46,10 @@ struct SiblingFoldVectorTests {
             #expect(x.description == y.description, "\(a.name)")
         }
     }
+
+    @Test("the fold of each tree's plain scan is the Go reference's -S scan, byte for byte", arguments: cases)
+    func foldIsTheScan(_ name: String) throws {
+        let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded")))
+        #expect(try folded.marshal() == (try Self.text(name)))
+    }
 }
