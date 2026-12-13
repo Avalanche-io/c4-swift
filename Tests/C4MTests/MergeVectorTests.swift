@@ -36,6 +36,25 @@ struct MergeVectorTests {
         #expect(r.merged.marshal() == (try Self.text(name, "merged", "c4m")))
     }
 
+    /// A folder carried by reference (its line and C4 ID, no children
+    /// listed) keeps its line: there is nothing under it to derive from.
+    @Test("a folder carried by reference keeps its line")
+    func byReference() throws {
+        let listing = C4ID.identify(string: "a listing")
+        var local = Manifest()
+        var ref = Entry(mode: .dir755, timestamp: Date(timeIntervalSince1970: 1_700_000_000), size: 300, name: "ref/", depth: 0)
+        ref.c4id = listing
+        local.addEntry(ref)
+        local.addEntry(Entry(mode: .file644, timestamp: Date(timeIntervalSince1970: 1_700_000_000), size: 0, name: "l.txt", depth: 0))
+        var remote = Manifest()
+        remote.addEntry(Entry(mode: .file644, timestamp: Date(timeIntervalSince1970: 1_700_000_100), size: 0, name: "r.txt", depth: 0))
+        let r = merge(base: Manifest(), local: local, remote: remote, now: Self.clock)
+        let kept = r.merged.entries.first { $0.name == "ref/" }
+        #expect(kept?.c4id == listing)
+        #expect(kept?.size == 300)
+        #expect(kept?.timestamp == Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
     /// A file whose C4 ID is null names no content, so two such files are
     /// the same change only when their lines are identical: a null is "not
     /// known", never "the same". Here both sides change a null-ID file's
