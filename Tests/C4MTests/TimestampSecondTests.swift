@@ -46,14 +46,14 @@ struct TimestampSecondTests {
         let m = callerBuilt()
         let pretty = try Manifest.unmarshal(try Encoder(pretty: true).encode(m))
         let canonical = try Manifest.unmarshal(try Encoder().encode(m))
-        #expect(pretty.computeC4ID() == canonical.computeC4ID())
+        #expect(try pretty.computeC4ID() == canonical.computeC4ID())
     }
 
     @Test("A caller-built tree diffed against itself loaded from its c4m is empty")
     func diffEmpty() throws {
         let m = callerBuilt()
         let loaded = try Manifest.unmarshal(try Encoder().encode(m))
-        let d = diff(lhs: loaded, rhs: m)
+        let d = try diff(lhs: loaded, rhs: m)
         #expect(d.isEmpty, "modified: \(names(d.modified))")
         #expect(names(d.same) == names(m))
     }
@@ -64,7 +64,7 @@ struct TimestampSecondTests {
         let text = try Encoder().encode(m)
         let loaded = try Manifest.unmarshal(text)
         let patch = try Manifest.unmarshal(try Encoder().encode(diff(lhs: loaded, rhs: m).modified))
-        #expect(names(applyPatch(base: loaded, patch: patch)) == names(m))
+        #expect(try names(applyPatch(base: loaded, patch: patch)) == names(m))
     }
 
     @Test("Restating an entry's loaded line removes it from the caller-built base")
@@ -74,7 +74,7 @@ struct TimestampSecondTests {
         for name in ["no-id.txt", "last-ms.txt", "pre-round.txt"] {
             var patch = Manifest()
             patch.addEntry(try #require(loaded.entries.first { $0.name == name }))
-            #expect(!names(applyPatch(base: m, patch: patch)).contains(name), "\(name)")
+            #expect(try !names(applyPatch(base: m, patch: patch)).contains(name), "\(name)")
         }
     }
 
@@ -87,6 +87,6 @@ struct TimestampSecondTests {
             later.addEntry(e.name == "no-id.txt" ? at(1_750_000_001.25, "no-id.txt") : e)
         }
         later.sortEntries()
-        #expect(names(diff(lhs: loaded, rhs: later).modified) == ["no-id.txt"])
+        #expect(try names(diff(lhs: loaded, rhs: later).modified) == ["no-id.txt"])
     }
 }

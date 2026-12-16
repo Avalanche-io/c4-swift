@@ -185,7 +185,7 @@ struct CrossLanguageTests {
         let v = vectors.manifest_vectors[0]
 
         let manifest = try Manifest.unmarshal(v.canonical)
-        let computedID = manifest.computeC4ID()
+        let computedID = try manifest.computeC4ID()
 
         #expect(computedID.string == v.manifest_c4id)
     }

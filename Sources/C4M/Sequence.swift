@@ -150,7 +150,8 @@ public func expandSequencePattern(_ pattern: String) throws -> [String] {
 
 /// Detect and collapse numbered file runs into sequence entries.
 /// Maintains the original entry order so depth-based hierarchy is preserved.
-public func detectSequences(in manifest: Manifest, minLength: Int = 3) -> Manifest {
+public func detectSequences(in manifest: Manifest, minLength: Int = 3) throws -> Manifest {
+    try manifest.requireWhole("detectSequences")
     let effectiveMin = max(2, minLength)
     let framePattern = try! NSRegularExpression(pattern: #"^(.*?)(\d+)(.*)$"#)
 

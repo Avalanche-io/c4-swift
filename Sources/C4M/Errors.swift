@@ -14,6 +14,11 @@ public enum C4MError: Error, Sendable, CustomStringConvertible {
     /// EOF and consecutive checkpoints are legal); reserved for API stability.
     case emptyPatch
     case invalidFlowTarget(String)
+    /// The manifest is a fragment: its first line names a base (a bare C4
+    /// ID) and it holds only a patch over that base, so it describes no tree
+    /// until the base is resolved. `operation` is what needed a whole c4m.
+    /// Since 1.0.28.
+    case unresolvedBase(C4ID, operation: String)
 
     public var description: String {
         switch self {
@@ -25,6 +30,9 @@ public enum C4MError: Error, Sendable, CustomStringConvertible {
             return "c4m: patch ID does not match prior content: it names \(names.string); the sections before it make \(makes.string)"
         case .emptyPatch: return "c4m: empty patch section"
         case .invalidFlowTarget(let t): return "c4m: invalid flow target: \(t)"
+        case .unresolvedBase(let base, let operation):
+            return "c4m: unresolved external base \(base.string): \(operation) needs a whole c4m, "
+                + "and this one is a fragment, a patch over that base; resolve the base first"
         }
     }
 }

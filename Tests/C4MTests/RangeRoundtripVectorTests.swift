@@ -33,7 +33,7 @@ struct RangeRoundtripVectorTests {
     @Test("detectSequences on the Go reference's unfolded scan writes its folded scan byte for byte", arguments: cases)
     func foldWritesTheVector(_ name: String) throws {
         let unfolded = try Manifest.unmarshal(try Self.text("\(name).unfolded", "RangeRoundtripUnfolded"))
-        let folded = detectSequences(in: unfolded)
+        let folded = try detectSequences(in: unfolded)
         #expect(try folded.marshal() == (try Self.text(name, "RangeRoundtripVector")))
     }
 
@@ -49,14 +49,14 @@ struct RangeRoundtripVectorTests {
         let ids = try String(contentsOf: url, encoding: .utf8)
         let rows = ids.split(separator: "\n").filter { !$0.hasPrefix("#") }.map { $0.split(separator: "\t").map(String.init) }
         let want = try #require(rows.first { $0.first == name }?.last)
-        let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded", "RangeRoundtripUnfolded")))
-        #expect(folded.computeC4ID().string == want)
+        let folded = try detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded", "RangeRoundtripUnfolded")))
+        #expect(try folded.computeC4ID().string == want)
     }
 
     @Test("a folder above a range keeps its own time; only its size and C4 ID follow the folded listing")
     func folderAboveARangeKeepsItsTime() throws {
         let unfolded = try Manifest.unmarshal(try Self.text("down2.unfolded", "RangeRoundtripUnfolded"))
-        let folded = detectSequences(in: unfolded)
+        let folded = try detectSequences(in: unfolded)
         for (a, b) in zip(unfolded.entries.filter(\.isDir), folded.entries.filter(\.isDir)) {
             #expect(a.name == b.name)
             #expect(a.timestamp == b.timestamp, "\(a.name) time")
@@ -77,7 +77,7 @@ struct RangeRoundtripVectorTests {
         m.entries.insert(contentsOf: [before, child], at: seq)
         m.addEntry(after)
         m.addEntry(child)
-        let folded = detectSequences(in: m)
+        let folded = try detectSequences(in: m)
         #expect(folded.entries.first { $0.name == "aa/" } == before)
         #expect(folded.entries.first { $0.name == "zz/" } == after)
         #expect(folded.entries.first { $0.name == "seq/" }?.size == 581)

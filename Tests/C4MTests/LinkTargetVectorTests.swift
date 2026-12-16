@@ -56,14 +56,14 @@ struct LinkTargetVectorTests {
         for form in ["canonical", "pretty"] {
             let m = try Manifest.unmarshal(try Self.fixture(form, "c4m"))
             Self.check(m.entries, form: form)
-            #expect(m.computeC4ID().string == rootID, "\(form): root ID")
+            #expect(try m.computeC4ID().string == rootID, "\(form): root ID")
         }
     }
 
     @Test("patch.c4m decodes to the same entries over the empty tree")
     func patchForm() throws {
         let m = try Manifest.unmarshal(try Self.fixture("patch", "c4m"))
-        #expect(m.base?.string == Manifest().computeC4ID().string, "patch: base is the empty tree")
+        #expect(try m.base?.string == Manifest().computeC4ID().string, "patch: base is the empty tree")
         Self.check(m.entries, form: "patch")
     }
 }

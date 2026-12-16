@@ -26,7 +26,7 @@ struct ChildlessDirVectorTests {
     @Test("both forms resolve to the root ID", arguments: ["stated", "normalized"])
     func rootID(form: String) throws {
         let m = try Manifest.unmarshal(try Self.text(form, "c4m"))
-        #expect(m.computeC4ID().string == (try Self.rootID()))
+        #expect(try m.computeC4ID().string == (try Self.rootID()))
     }
 
     @Test("sizes derive from the C4 ID alone", arguments: ["stated", "normalized"])

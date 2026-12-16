@@ -22,7 +22,7 @@ struct SequenceKeyVectorTests {
 
     @Test("the fold of each folder's plain scan is the Go reference's -S scan, byte for byte", arguments: cases)
     func foldIsTheScan(_ name: String) throws {
-        let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded")))
+        let folded = try detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded")))
         #expect(try folded.marshal() == (try Self.text(name)))
     }
 
@@ -30,7 +30,7 @@ struct SequenceKeyVectorTests {
     func rangesNameOnlyFilesThatExist(_ name: String) throws {
         let plain = try Manifest.unmarshal(try Self.text("\(name).unfolded"))
         let held = Set(plain.entries.map(\.name))
-        let folded = detectSequences(in: plain)
+        let folded = try detectSequences(in: plain)
         var named: [String] = []
         for e in folded.entries {
             guard e.isSequence else {

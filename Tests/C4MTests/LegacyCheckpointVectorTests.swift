@@ -61,7 +61,7 @@ struct LegacyCheckpointVectorTests {
         let a = Self.state([("f", "f\n")])
         let y = Self.state([("f", "f\n"), ("j", "j\n")])
         let patch = Self.state([("k", "k\n")])
-        let bad = y.marshal() + a.computeC4ID().string + "\n" + patch.marshal()
+        let bad = try y.marshal() + a.computeC4ID().string + "\n" + patch.marshal()
         for err in Self.refusals(bad) {
             #expect(err?.contains("patch ID does not match prior content") == true, "\(String(describing: err))")
         }
@@ -71,7 +71,7 @@ struct LegacyCheckpointVectorTests {
     func rightStateResolves() throws {
         let a = Self.state([("f", "f\n")])
         let b = Self.state([("f", "f\n"), ("k", "k\n")])
-        let good = a.marshal() + a.computeC4ID().string + "\n" + Self.state([("k", "k\n")]).marshal()
+        let good = try a.marshal() + a.computeC4ID().string + "\n" + Self.state([("k", "k\n")]).marshal()
         #expect(Self.refusals(good) == [nil, nil])
         #expect(try Manifest.unmarshal(good).computeC4ID() == b.computeC4ID())
     }
@@ -83,7 +83,7 @@ struct LegacyCheckpointVectorTests {
         let a = Self.state([("f", "f\n")])
         let y = Self.state([("f", "f\n"), ("j", "j\n")])
         for ids in [[a, y], [y, a]] {
-            let text = a.marshal() + ids.map { $0.computeC4ID().string + "\n" }.joined() + Self.state([("k", "k\n")]).marshal()
+            let text = try a.marshal() + ids.map { try $0.computeC4ID().string + "\n" }.joined() + Self.state([("k", "k\n")]).marshal()
             for err in Self.refusals(text) {
                 #expect(err?.contains("patch ID does not match prior content") == true, "\(String(describing: err))")
             }
@@ -98,15 +98,15 @@ struct LegacyCheckpointVectorTests {
     func refusalMessage() throws {
         let a = Self.state([("f", "f\n")])
         let y = Self.state([("f", "f\n"), ("j", "j\n")])
-        let bad = y.marshal() + a.computeC4ID().string + "\n" + Self.state([("k", "k\n")]).marshal()
-        let want = "c4m: patch ID does not match prior content: it names \(a.computeC4ID().string); the sections before it make \(y.computeC4ID().string)"
+        let bad = try y.marshal() + a.computeC4ID().string + "\n" + Self.state([("k", "k\n")]).marshal()
+        let want = try "c4m: patch ID does not match prior content: it names \(a.computeC4ID().string); the sections before it make \(y.computeC4ID().string)"
         #expect(Self.refusals(bad) == [want, want])
         do {
             _ = try Manifest.unmarshal(bad)
             Issue.record("expected a refusal")
         } catch let C4MError.patchIDMismatch(names, makes) {
-            #expect(names == a.computeC4ID())
-            #expect(makes == y.computeC4ID())
+            #expect(try names == a.computeC4ID())
+            #expect(try makes == y.computeC4ID())
         }
     }
 }

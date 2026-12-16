@@ -53,7 +53,7 @@ struct NameRuleVectorTests {
     }
 
     @Test("a forbidden name has no C4 ID and no canonical text, flat or nested")
-    func forbiddenNameHasNoC4ID() {
+    func forbiddenNameHasNoC4ID() throws {
         let hello = C4ID.identify(string: "hello\n")
         var flat = Manifest()
         flat.addEntry(Entry(mode: FileMode(rawValue: 0o644), timestamp: Self.ts, size: 6, name: "sub/real.txt", c4id: hello))
@@ -61,12 +61,12 @@ struct NameRuleVectorTests {
         nested.addEntry(Entry(mode: FileMode(rawValue: 0x4000 | 0o755), timestamp: Self.ts, size: -1, name: "d/"))
         nested.addEntry(Entry(mode: FileMode(rawValue: 0o644), timestamp: Self.ts, size: 6, name: "../real.txt", c4id: hello, depth: 1))
         for m in [flat, nested] {
-            #expect(m.computeC4ID().isNil)
+            #expect(try m.computeC4ID().isNil)
             #expect(m.canonical() == "")
         }
         var ok = Manifest()
         ok.addEntry(Entry(mode: FileMode(rawValue: 0o644), timestamp: Self.ts, size: 6, name: "real.txt", c4id: hello))
-        #expect(!ok.computeC4ID().isNil)
+        #expect(try !ok.computeC4ID().isNil)
     }
 
     @Test("a backslash is a literal name character, as in Go")

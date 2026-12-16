@@ -37,7 +37,7 @@ struct DecoderVectors1026Tests {
         #expect(got == Self.backslash, "\(form)")
         if form != "patch" {
             let root = try Self.fixture("BackslashNameVector", "root-id", "txt").trimmingCharacters(in: .whitespacesAndNewlines)
-            #expect(m.computeC4ID().string == root, "\(form): root ID")
+            #expect(try m.computeC4ID().string == root, "\(form): root ID")
         }
     }
 

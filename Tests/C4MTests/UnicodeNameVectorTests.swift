@@ -29,7 +29,7 @@ struct UnicodeNameVectorTests {
         // the NFC and NFD spellings of café.txt are two names.
         #expect(m.entries.map { Array($0.name.utf8) } == want.map { Array($0.utf8) })
         let rootID = try Self.fixture("root-id", "txt").trimmingCharacters(in: .whitespacesAndNewlines)
-        #expect(m.computeC4ID().string == rootID)
+        #expect(try m.computeC4ID().string == rootID)
         let link = m.entries.first { Array($0.name.utf8) == Array(Self.link.utf8) }
         #expect(link.map { Array($0.target.utf8) } == Array("\u{76ee}\u{6807}.txt".utf8))
         let flow = m.entries.first { Array($0.name.utf8) == Array(Self.flowDir.utf8) }
@@ -52,7 +52,7 @@ struct UnicodeNameVectorTests {
         #expect(m.entries.count == 2)
         #expect(Set(m.entries.map { Array($0.name.utf8) }) == [Array("caf\u{e9}.txt".utf8), Array("cafe\u{301}.txt".utf8)])
         let want = try Self.fixture("nfc-nfd-chain-root-id", "txt").trimmingCharacters(in: .whitespacesAndNewlines)
-        #expect(m.computeC4ID().string == want)
+        #expect(try m.computeC4ID().string == want)
     }
 }
 
@@ -83,42 +83,42 @@ struct SetOperationPathTests {
     }
 
     @Test("diff reports the changed file by its path, and a move as removed and added")
-    func diffByPath() {
+    func diffByPath() throws {
         let l = Self.tree([("a/", "x.txt", "1"), ("b/", "x.txt", "2")])
         let r = Self.tree([("a/", "x.txt", "9"), ("b/", "x.txt", "2")])
-        let d = diff(lhs: l, rhs: r)
+        let d = try diff(lhs: l, rhs: r)
         #expect(d.modified.entries.map(\.name).contains("x.txt"))
         #expect(d.same.entries.contains { $0.name == "x.txt" })  // b/x.txt only
         #expect(d.modified.entries.filter { $0.name == "x.txt" }.count == 1)
 
         let m1 = Self.tree([("a/", "x.txt", "same")])
         let m2 = Self.tree([("b/", "x.txt", "same")])
-        let mv = diff(lhs: m1, rhs: m2)
+        let mv = try diff(lhs: m1, rhs: m2)
         #expect(mv.removed.entries.map(\.name).contains("x.txt"))
         #expect(mv.added.entries.map(\.name).contains("x.txt"))
         #expect(!mv.same.entries.contains { $0.name == "x.txt" })
     }
 
     @Test("union, intersect and subtract keep same-named files in different folders apart")
-    func setOpsByPath() {
+    func setOpsByPath() throws {
         let a = Self.tree([("a/", "x.txt", "1")])
         let b = Self.tree([("b/", "x.txt", "2")])
-        let u = union(a, b)
+        let u = try union(a, b)
         #expect(u.entries.filter { $0.name == "x.txt" }.count == 2)
-        #expect(intersect(a, b).entries.filter { $0.name == "x.txt" }.isEmpty)
-        #expect(subtract(b, from: a).entries.filter { $0.name == "x.txt" }.count == 1)
+        #expect(try intersect(a, b).entries.filter { $0.name == "x.txt" }.isEmpty)
+        #expect(try subtract(b, from: a).entries.filter { $0.name == "x.txt" }.count == 1)
     }
 
     @Test("the NFC and NFD spellings of a name are two entries everywhere")
-    func nfcNfdAreTwo() {
+    func nfcNfdAreTwo() throws {
         let nfc = "caf\u{e9}.txt", nfd = "cafe\u{301}.txt"
         let both = Self.tree([("", nfc, "one"), ("", nfd, "two")])
         #expect(both.entries.count == 2)
         let only = Self.tree([("", nfc, "one")])
-        let d = diff(lhs: only, rhs: both)
+        let d = try diff(lhs: only, rhs: both)
         #expect(d.added.entries.map { Array($0.name.utf8) } == [Array(nfd.utf8)])
-        #expect(union(only, both).entries.count == 2)
-        #expect(subtract(only, from: both).entries.map { Array($0.name.utf8) } == [Array(nfd.utf8)])
+        #expect(try union(only, both).entries.count == 2)
+        #expect(try subtract(only, from: both).entries.map { Array($0.name.utf8) } == [Array(nfd.utf8)])
         #expect(both.getEntry(path: nfd)?.c4id == C4ID.identify(string: "two"))
         #expect(both.getEntry(path: nfc)?.c4id == C4ID.identify(string: "one"))
     }

@@ -21,7 +21,7 @@ for entry in manifest.entries {
 }
 
 // Diff two snapshots to find what changed
-let changes = diff(lhs: lastWeek, rhs: today)
+let changes = try diff(lhs: lastWeek, rhs: today)
 print("+\(changes.added.entries.count) -\(changes.removed.entries.count) ~\(changes.modified.entries.count)")
 ```
 
@@ -78,9 +78,9 @@ Content identification built on SHA-512 and base-58 encoding.
 
 ```swift
 // Identify content
-let id = C4ID.identify(data: rawBytes)
-let id = C4ID.identify(string: "hello world")
-let id = try await C4ID.identify(url: fileURL)
+let fromBytes = C4ID.identify(data: Data("hello world".utf8))
+let fromString = C4ID.identify(string: "hello world")
+let fromFile = try await C4ID.identify(url: URL(fileURLWithPath: "README.md"))
 
 // Parse a C4 ID string
 if let id = C4ID("c41yP4cqy7jmaRDzC2bmcGNZkuQb3VdftMk6YH7ynQ2Qw4zktKsyA9fk52xghNQNAdkpF9iFmFkKh2bNVG4kDWhsok") {
@@ -93,9 +93,9 @@ if let id = C4ID("c41yP4cqy7jmaRDzC2bmcGNZkuQb3VdftMk6YH7ynQ2Qw4zktKsyA9fk52xghN
 let void = C4ID.void   // all-zero digest
 
 // C4IDs are Comparable, Hashable, Codable, and CustomStringConvertible
-let sorted = [idA, idB, idC].sorted()
-let lookup: [C4ID: String] = [id: "readme.txt"]
-let json = try JSONEncoder().encode(id)
+let sorted = [fromBytes, fromString, fromFile].sorted()
+let lookup: [C4ID: String] = [fromFile: "README.md"]
+let json = try JSONEncoder().encode(fromFile)
 ```
 
 ### Manifest
@@ -104,15 +104,17 @@ Parse, encode, query, and compute the identity of c4m files.
 
 ```swift
 // Parse from string or data
-let manifest = try Manifest.unmarshal(c4mString)
+let c4mData = try Data(contentsOf: URL(fileURLWithPath: "project.c4m"))
 let manifest = try Manifest.unmarshal(c4mData)
+let sameManifest = try Manifest.unmarshal(String(decoding: c4mData, as: UTF8.self))
 
 // Encode to c4m text
 let text = manifest.marshal()          // standard c4m text format
 let pretty = manifest.marshalPretty()  // aligned columns, comma-separated sizes
 
-// Compute the C4 ID of the manifest itself
-let manifestID = manifest.computeC4ID()
+// Compute the C4 ID of the manifest itself (throws for a message fragment,
+// a c4m that opens with a bare C4 ID, naming the base it needs)
+let manifestID = try manifest.computeC4ID()
 
 // Sort entries (files before directories, natural sort within each level)
 var m = manifest
@@ -122,7 +124,8 @@ m.sortEntries()
 m.canonicalize()
 
 // Validate for structural correctness
-try manifest.validate()  // throws on duplicate paths, traversal attacks, etc.
+try manifest.validate()  // throws on duplicate paths, traversal attacks, etc.;
+                         // for a message fragment it returns a note saying so
 
 // Query
 let readme = manifest.getEntry(path: "src/README.md")
@@ -211,7 +214,7 @@ Set operations on manifests.
 
 ```swift
 // Diff: compare two manifests
-let result = diff(lhs: oldManifest, rhs: newManifest)
+let result = try diff(lhs: oldManifest, rhs: newManifest)
 result.added      // entries only in rhs
 result.removed    // entries only in lhs
 result.modified   // same path, different content or metadata
@@ -219,13 +222,13 @@ result.same       // identical entries
 result.isEmpty    // true if no differences
 
 // Union: combine manifests, keeping the latest version of each path
-let combined = union(manifest1, manifest2, manifest3)
+let combined = try union(manifest1, manifest2, manifest3)
 
 // Intersect: entries whose paths exist in all manifests
-let common = intersect(manifest1, manifest2)
+let common = try intersect(manifest1, manifest2)
 
 // Subtract: remove entries by path
-let trimmed = subtract(removals, from: base)
+let trimmed = try subtract(removals, from: base)
 ```
 
 ### Three-Way Merge
@@ -233,7 +236,7 @@ let trimmed = subtract(removals, from: base)
 Merge diverged manifest states against a common ancestor.
 
 ```swift
-let result = merge(base: ancestor, local: myChanges, remote: theirChanges)
+let result = try merge(base: ancestor, local: myChanges, remote: theirChanges)
 
 // The merged manifest
 let merged = result.merged
@@ -253,12 +256,14 @@ The merge follows the Go reference's `c4m.Merge`. Unchanged entries pass through
 
 C4m files can contain version histories as patch chains. Each patch section is separated by a bare C4 ID checkpoint that must match the accumulated state.
 
+A c4m that opens with a bare C4 ID is a message fragment: a patch over the base that line names, and it describes no tree by itself. It must be made whole (its base chain constructed) before it is applied or read as a tree. This library has no store to read a base from, so it reads, writes and carries a fragment as it is (`unmarshal` keeps the base line as `base`, `marshal` writes it back first), and every function that reads entries as a tree (`computeC4ID`, `diff`, `union`, `intersect`, `subtract`, `merge`, `applyPatch`, `detectSequences`) refuses one with `C4MError.unresolvedBase`, naming the base. `applyPatch(base:patch:)` applies a fragment to the state its first line names, and refuses any other with `C4MError.patchIDMismatch`, naming both C4 IDs.
+
 ```swift
 // Parse a c4m file with embedded patches (decoded automatically)
 let manifest = try Manifest.unmarshal(chainedC4MText)
 
-// Apply a patch to a base manifest
-let updated = applyPatch(base: original, patch: changes)
+// Apply a patch to a base manifest (a fragment only to the state it names)
+let updated = try applyPatch(base: original, patch: changes)
 ```
 
 Patch semantics: an entry identical to the base means removal, except a directory restated with entries under it, which is deepened; a new entry means addition; a different entry at the same path means modification.
@@ -269,11 +274,11 @@ Universal Filename Encoding for safe representation of any filesystem name.
 
 ```swift
 // Encode a raw filename to safe representation
-let safe = safeName("file\twith\ttabs.txt")     // "file\\twith\\ttabs.txt"
-let safe = safeName("file\0with\0nulls.txt")     // "file\\0with\\0nulls.txt"
+let tabs = safeName("file\twith\ttabs.txt")     // "file\\twith\\ttabs.txt"
+let nulls = safeName("file\0with\0nulls.txt")   // "file\\0with\\0nulls.txt"
 
 // Decode back to original
-let raw = unsafeName(safe)                        // original bytes restored
+let raw = unsafeName(tabs)                        // original bytes restored
 ```
 
 Three-tier encoding:
@@ -313,7 +318,7 @@ let stepped = try Sequence.parse("render.[0001-0100:2].exr")  // every other fra
 // them, and its time stays its own. Other folders keep their lines.
 // Every operation (union, merge, diff, applyPatch, a resolved chain) carries
 // the list of each range it outputs, and drops the list of a range it removes.
-let collapsed = detectSequences(in: manifest, minLength: 3)
+let collapsed = try detectSequences(in: manifest, minLength: 3)
 
 // Utility functions
 isSequencePattern("frame.[0001-0100].exr")    // true

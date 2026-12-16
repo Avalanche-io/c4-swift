@@ -19,7 +19,7 @@ struct FolderTimeVectorTests {
     func rootID() throws {
         let m = try Manifest.unmarshal(try Self.text("tree", "c4m"))
         let want = try Self.text("root-id", "txt").trimmingCharacters(in: .whitespacesAndNewlines)
-        #expect(m.computeC4ID().string == want)
+        #expect(try m.computeC4ID().string == want)
     }
 
     @Test("canonicalize keeps every null folder time null")

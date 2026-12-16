@@ -26,7 +26,7 @@ struct LinkFoldVectorTests {
     func filesFoldLinksStay() throws {
         let plain = try Self.manifest("fileslinks.unfolded")
         let scan = try Self.manifest("fileslinks")
-        let folded = detectSequences(in: plain)
+        let folded = try detectSequences(in: plain)
         let links = plain.entries.filter(\.isSymlink)
         try #require(links.count == 3)
         try #require(folded.entries.count == 4, "\(folded.entries.map(\.description))")

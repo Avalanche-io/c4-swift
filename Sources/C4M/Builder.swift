@@ -15,7 +15,8 @@ public final class ManifestBuilder: @unchecked Sendable {
 
     // MARK: - Configuration
 
-    /// Set the base manifest ID.
+    /// Set the base manifest ID, which makes what is built a message
+    /// fragment: a patch over that base, not a tree.
     @discardableResult
     public func withBaseID(_ id: C4ID) -> ManifestBuilder {
         manifest.base = id

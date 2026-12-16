@@ -26,67 +26,92 @@ struct FragmentTests {
         try Manifest.unmarshal(try fixture("base", "c4m"))
     }
 
-    // MARK: - The one check
+    // MARK: - Every function that reads entries as a tree refuses a fragment
 
-    @Test("the check refuses a fragment, naming its base, the operation and the word fragment")
-    func checkRefusesFragment() throws {
-        let base = try Self.baseID()
-        for m in [try Self.fragment(), try Manifest.unmarshal(Data(try Self.fixture("d1", "c4m").utf8))] {
-            #expect(m.base?.string == base)
-            do {
-                try m.requireWhole("computeC4ID")
-                Issue.record("a fragment passed the check")
-            } catch {
-                let text = "\(error)"
-                #expect(text.contains(base), "\(text)")
-                #expect(text.contains("computeC4ID"), "\(text)")
-                #expect(text.contains("fragment"), "\(text)")
-            }
+    /// Runs `call` and checks it throws `C4MError.unresolvedBase`, naming the
+    /// fragment's base, the operation and the word "fragment".
+    private static func expectRefused(_ operation: String, _ call: () throws -> Void,
+                                      sourceLocation: SourceLocation = #_sourceLocation) throws {
+        let base = try baseID()
+        do {
+            try call()
+            Issue.record("\(operation) took a fragment as a tree", sourceLocation: sourceLocation)
+        } catch let C4MError.unresolvedBase(named, op) {
+            #expect(named.string == base, sourceLocation: sourceLocation)
+            #expect(op.hasPrefix(operation), "\(op)", sourceLocation: sourceLocation)
+            let text = "\(C4MError.unresolvedBase(named, operation: op))"
+            #expect(text.contains(base) && text.contains("fragment"), "\(text)", sourceLocation: sourceLocation)
+        } catch {
+            Issue.record("\(operation): expected unresolvedBase, got \(error)", sourceLocation: sourceLocation)
         }
     }
 
-    @Test("the check passes a whole c4m and a fragment's resolution")
-    func checkPassesWhole() throws {
-        try Self.whole().requireWhole("computeC4ID")
+    @Test("each tree-reading function refuses a fragment, in every argument position, naming its base")
+    func entryPointsRefuse() throws {
+        let f = try Self.fragment()
+        let w = try Self.whole()
+        try Self.expectRefused("computeC4ID") { _ = try f.computeC4ID() }
+        try Self.expectRefused("diff") { _ = try diff(lhs: f, rhs: w) }
+        try Self.expectRefused("diff") { _ = try diff(lhs: w, rhs: f) }
+        try Self.expectRefused("union") { _ = try union(w, f) }
+        try Self.expectRefused("union") { _ = try union(f) }
+        try Self.expectRefused("intersect") { _ = try intersect(f, w) }
+        try Self.expectRefused("intersect") { _ = try intersect(w, f) }
+        try Self.expectRefused("subtract") { _ = try subtract(f, from: w) }
+        try Self.expectRefused("subtract") { _ = try subtract(w, from: f) }
+        try Self.expectRefused("merge") { _ = try merge(base: f, local: w, remote: w) }
+        try Self.expectRefused("merge") { _ = try merge(base: w, local: f, remote: w) }
+        try Self.expectRefused("merge") { _ = try merge(base: w, local: w, remote: f) }
+        try Self.expectRefused("applyPatch") { _ = try applyPatch(base: f, patch: w) }
+        try Self.expectRefused("detectSequences") { _ = try detectSequences(in: f) }
+    }
+
+    @Test("the same functions give their results for whole c4m files, as before")
+    func wholeStillWorks() throws {
+        let w = try Self.whole()
         // base.c4m followed by d1.c4m: the base line is a checkpoint there,
         // and the chain resolves to a whole tree.
         let chain = try Manifest.unmarshal(try Self.fixture("base", "c4m") + (try Self.fixture("d1", "c4m")))
-        try chain.requireWhole("computeC4ID")
+        #expect(chain.base == nil)
+        #expect(try w.computeC4ID().string == (try Self.baseID()))
+        #expect(try chain.computeC4ID().string == (try Self.fixture("d1-root-id", "txt").trimmingCharacters(in: .whitespacesAndNewlines)))
+        #expect(try diff(lhs: w, rhs: chain).added.entries.map(\.name) == ["a.txt"])
+        #expect(try union(w, chain).entries.count == 2)
+        #expect(try intersect(w, chain).entries.map(\.name) == ["in.txt"])
+        #expect(try subtract(w, from: chain).entries.map(\.name) == ["a.txt"])
+        #expect(try merge(base: w, local: chain, remote: w).merged.entries.count == 2)
+        #expect(try detectSequences(in: chain).entries.count == 2)
     }
 
-    @Test("a fragment applies onto the state it names, and onto no other")
-    func patchAppliesOnlyToItsBase() throws {
-        let fragment = try Self.fragment()
-        let whole = try Self.whole()
-        try requirePatchApplies(fragment, to: whole)
+    @Test("a fragment applies onto the state it names, giving the resolved tree")
+    func fragmentAppliesOntoItsBase() throws {
+        let r = try applyPatch(base: try Self.whole(), patch: try Self.fragment())
+        #expect(r.base == nil)
+        #expect(try r.computeC4ID().string == (try Self.fixture("d1-root-id", "txt").trimmingCharacters(in: .whitespacesAndNewlines)))
+    }
 
-        // Another state: base.c4m with d1 applied (base.c4m + d1.c4m).
+    @Test("a fragment put onto another state is refused, naming both C4 IDs")
+    func fragmentOntoAnotherState() throws {
         let other = try Manifest.unmarshal(try Self.fixture("base", "c4m") + (try Self.fixture("d1", "c4m")))
         do {
-            try requirePatchApplies(fragment, to: other)
-            Issue.record("a fragment was let onto a state it doesn't name")
-        } catch {
-            let text = "\(error)"
-            #expect(text.contains(try Self.baseID()), "\(text)")
-            #expect(text.contains(other.computeC4ID().string), "\(text)")
+            _ = try applyPatch(base: other, patch: try Self.fragment())
+            Issue.record("a fragment was applied to a state it doesn't name")
+        } catch let C4MError.patchIDMismatch(names, makes) {
+            #expect(names.string == (try Self.baseID()))
+            #expect(try makes == other.computeC4ID())
         }
-
-        // A plain patch section, naming no base, is not checked here.
-        var plain = fragment
-        plain.base = nil
-        try requirePatchApplies(plain, to: other)
-    }
-
-    @Test("a fragment is never the base a patch is applied to")
-    func fragmentIsNoBase() throws {
+        // A plain patch section names no base and is applied as before.
         var plain = try Self.fragment()
         plain.base = nil
-        do {
-            try requirePatchApplies(plain, to: try Self.fragment())
-            Issue.record("a fragment was taken as a patch's base")
-        } catch {
-            #expect("\(error)".contains(try Self.baseID()), "\(error)")
-        }
+        #expect(try applyPatch(base: try Self.whole(), patch: plain).getEntry(path: "a.txt") != nil)
+    }
+
+    @Test("validate checks a fragment's lines and says it is a fragment, naming its base")
+    func validateSaysFragment() throws {
+        let note = try Self.fragment().validate()
+        #expect(note?.contains("fragment") == true, "\(String(describing: note))")
+        #expect(note?.contains(try Self.baseID()) == true, "\(String(describing: note))")
+        #expect(try Self.whole().validate() == nil)
     }
 
     // MARK: - Writing a fragment keeps it a fragment

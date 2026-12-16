@@ -8,7 +8,7 @@ struct ComprehensiveTests {
     // MARK: - merge()
 
     @Test("merge: clean merge with non-overlapping changes")
-    func mergeClean() {
+    func mergeClean() throws {
         let ts = Date(timeIntervalSince1970: 1704067200)
         var base = Manifest()
         base.addEntry(Entry(mode: .file644, timestamp: ts, size: 100, name: "shared.txt", c4id: C4ID.identify(string: "shared")))
@@ -19,7 +19,7 @@ struct ComprehensiveTests {
         var remote = base
         remote.addEntry(Entry(mode: .file644, timestamp: ts, size: 300, name: "remote_new.txt", c4id: C4ID.identify(string: "remote")))
 
-        let result = merge(base: base, local: local, remote: remote)
+        let result = try merge(base: base, local: local, remote: remote)
         #expect(result.conflicts.isEmpty)
         let names = Set(result.merged.entries.map(\.name))
         #expect(names.contains("shared.txt"))
@@ -28,7 +28,7 @@ struct ComprehensiveTests {
     }
 
     @Test("merge: conflict detection when both sides modify same file")
-    func mergeConflict() {
+    func mergeConflict() throws {
         let ts = Date(timeIntervalSince1970: 1704067200)
         let baseID = C4ID.identify(string: "original")
         var base = Manifest()
@@ -42,13 +42,13 @@ struct ComprehensiveTests {
         var remote = Manifest()
         remote.addEntry(Entry(mode: .file644, timestamp: Date(timeIntervalSince1970: 1704067300), size: 120, name: "file.txt", c4id: remoteID))
 
-        let result = merge(base: base, local: local, remote: remote)
+        let result = try merge(base: base, local: local, remote: remote)
         #expect(result.conflicts.count == 1)
         #expect(result.conflicts[0].path == "file.txt")
     }
 
     @Test("merge: both deleted is not a conflict")
-    func mergeBothDeleted() {
+    func mergeBothDeleted() throws {
         let ts = Date(timeIntervalSince1970: 1704067200)
         var base = Manifest()
         base.addEntry(Entry(mode: .file644, timestamp: ts, size: 100, name: "file.txt", c4id: C4ID.identify(string: "content")))
@@ -61,7 +61,7 @@ struct ComprehensiveTests {
         var remote = Manifest()
         remote.addEntry(Entry(mode: .file644, timestamp: ts, size: 200, name: "keep.txt", c4id: C4ID.identify(string: "keep")))
 
-        let result = merge(base: base, local: local, remote: remote)
+        let result = try merge(base: base, local: local, remote: remote)
         #expect(result.conflicts.isEmpty)
         let names = result.merged.entries.map(\.name)
         #expect(!names.contains("file.txt"))
@@ -71,7 +71,7 @@ struct ComprehensiveTests {
     // MARK: - applyPatch()
 
     @Test("applyPatch: addition")
-    func patchAddition() {
+    func patchAddition() throws {
         let ts = Date(timeIntervalSince1970: 1704067200)
         var base = Manifest()
         base.addEntry(Entry(mode: .file644, timestamp: ts, size: 100, name: "existing.txt"))
@@ -79,14 +79,14 @@ struct ComprehensiveTests {
         var patch = Manifest()
         patch.addEntry(Entry(mode: .file644, timestamp: ts, size: 200, name: "new.txt"))
 
-        let result = applyPatch(base: base, patch: patch)
+        let result = try applyPatch(base: base, patch: patch)
         let names = result.entries.map(\.name)
         #expect(names.contains("existing.txt"))
         #expect(names.contains("new.txt"))
     }
 
     @Test("applyPatch: modification")
-    func patchModification() {
+    func patchModification() throws {
         let ts = Date(timeIntervalSince1970: 1704067200)
         var base = Manifest()
         base.addEntry(Entry(mode: .file644, timestamp: ts, size: 100, name: "file.txt", c4id: C4ID.identify(string: "old")))
@@ -94,13 +94,13 @@ struct ComprehensiveTests {
         var patch = Manifest()
         patch.addEntry(Entry(mode: .file644, timestamp: ts, size: 200, name: "file.txt", c4id: C4ID.identify(string: "new")))
 
-        let result = applyPatch(base: base, patch: patch)
+        let result = try applyPatch(base: base, patch: patch)
         #expect(result.entries.count == 1)
         #expect(result.entries[0].size == 200)
     }
 
     @Test("applyPatch: removal (identical entry in patch)")
-    func patchRemoval() {
+    func patchRemoval() throws {
         let ts = Date(timeIntervalSince1970: 1704067200)
         let id = C4ID.identify(string: "content")
         var base = Manifest()
@@ -111,7 +111,7 @@ struct ComprehensiveTests {
         var patch = Manifest()
         patch.addEntry(Entry(mode: .file644, timestamp: ts, size: 100, name: "file.txt", c4id: id))
 
-        let result = applyPatch(base: base, patch: patch)
+        let result = try applyPatch(base: base, patch: patch)
         let names = result.entries.map(\.name)
         #expect(!names.contains("file.txt"))
         #expect(names.contains("keep.txt"))
@@ -135,7 +135,7 @@ struct ComprehensiveTests {
         let vectors = try JSONDecoder().decode(Vectors.self, from: data)
         let v = vectors.manifest_vectors[0]
         let manifest = try Manifest.unmarshal(v.canonical)
-        let id = manifest.computeC4ID()
+        let id = try manifest.computeC4ID()
         #expect(id.string == v.manifest_c4id)
     }
 

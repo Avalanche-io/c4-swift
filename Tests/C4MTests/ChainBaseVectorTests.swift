@@ -57,7 +57,7 @@ struct ChainBaseVectorTests {
         #expect(m.getEntry(path: "in.txt") != nil)
         #expect(m.getEntry(path: "a.txt") != nil)
         #expect(m.entries.count == 2)
-        #expect(m.computeC4ID().string == (try Self.fixture("d1-root-id", "txt"))
+        #expect(try m.computeC4ID().string == (try Self.fixture("d1-root-id", "txt"))
             .trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }

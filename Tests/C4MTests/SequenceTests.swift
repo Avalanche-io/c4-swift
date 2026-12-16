@@ -122,7 +122,7 @@ struct SequenceTests {
     }
 
     @Test("Detect sequences in manifest")
-    func detectInManifest() {
+    func detectInManifest() throws {
         var manifest = Manifest()
         var ids: [C4ID] = []
         for i in 1 ... 10 {
@@ -138,7 +138,7 @@ struct SequenceTests {
         }
         manifest.addEntry(Entry(mode: .file644, size: 100, name: "readme.txt"))
 
-        let result = detectSequences(in: manifest)
+        let result = try detectSequences(in: manifest)
         #expect(result.entries.count == 2) // 1 sequence + 1 file
 
         let seqEntry = result.entries.first { $0.isSequence }
@@ -156,7 +156,7 @@ struct SequenceTests {
     /// cannot be folded". A range's identity is its frames' C4 IDs, so c4
     /// core's `SequenceDetector.DetectSequences` leaves such a run unfolded.
     @Test("Frames with no C4 ID do not fold")
-    func detectNeedsIDs() {
+    func detectNeedsIDs() throws {
         var manifest = Manifest()
         for i in 1 ... 4 {
             manifest.addEntry(Entry(
@@ -166,7 +166,7 @@ struct SequenceTests {
                 c4id: i == 2 ? nil : C4ID.identify(string: "frame \(i)")
             ))
         }
-        let result = detectSequences(in: manifest)
+        let result = try detectSequences(in: manifest)
         #expect(result.entries.count == 4)
         #expect(result.entries.allSatisfy { !$0.isSequence })
         #expect(result.rangeData.isEmpty)
@@ -201,7 +201,7 @@ struct SequenceTests {
     }
 
     @Test("Detect sequences respects minLength")
-    func detectMinLength() {
+    func detectMinLength() throws {
         var manifest = Manifest()
         for i in 1 ... 2 {
             manifest.addEntry(Entry(
@@ -212,7 +212,7 @@ struct SequenceTests {
         }
 
         // Default minLength is 3, so 2 files should not collapse
-        let result = detectSequences(in: manifest)
+        let result = try detectSequences(in: manifest)
         #expect(result.entries.count == 2)
         #expect(result.entries.allSatisfy { !$0.isSequence })
     }

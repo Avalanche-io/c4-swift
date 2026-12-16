@@ -21,7 +21,7 @@ struct DeepenVectorTests {
 
     private static func resolve(_ name: String) throws -> (names: [String], id: String) {
         let manifest = try Manifest.unmarshal(try fixture(name, "c4m"))
-        return (manifest.entries.map { $0.name }.sorted(), manifest.computeC4ID().string)
+        return try (manifest.entries.map { $0.name }.sorted(), manifest.computeC4ID().string)
     }
 
     @Test("deepen.c4m: a directory restated with a child is deepened, not removed")

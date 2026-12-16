@@ -37,14 +37,14 @@ struct SequenceSizeVectorTests {
         let i = try #require(m.entries.firstIndex { $0.name == "sub/" })
         let listing = listing(m, i)
         m.entries[i].size = -1
-        m.entries[i].c4id = listing.computeC4ID()
+        m.entries[i].c4id = try listing.computeC4ID()
         m.canonicalize()
         return m
     }
 
     @Test("folding frames.c4m gives the range 303: 33 bytes of frames and a 3 × 90-byte ID list")
     func rangeSize() throws {
-        let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("frames")), minLength: 3)
+        let folded = try detectSequences(in: try Manifest.unmarshal(try Self.text("frames")), minLength: 3)
         let r = try #require(folded.entries.first { $0.isSequence })
         #expect(r.name == "f.[001-003].exr")
         #expect(r.size == 33 + 3 * 90, "range size \(r.size)")
@@ -53,7 +53,7 @@ struct SequenceSizeVectorTests {
 
     @Test("folding frames.c4m alone writes folded.c4m byte for byte: the fold derives sub/ from its folded listing")
     func foldAloneWritesFolded() throws {
-        let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("frames")), minLength: 3)
+        let folded = try detectSequences(in: try Manifest.unmarshal(try Self.text("frames")), minLength: 3)
         #expect(try folded.marshal() == (try Self.text("folded")))
     }
 

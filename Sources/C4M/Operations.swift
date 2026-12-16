@@ -20,7 +20,9 @@ public struct DiffResult: Sendable {
 }
 
 /// Compare two manifests and return adds, removes, modifications, and identical entries.
-public func diff(lhs: Manifest, rhs: Manifest) -> DiffResult {
+public func diff(lhs: Manifest, rhs: Manifest) throws -> DiffResult {
+    try lhs.requireWhole("diff(lhs:rhs:)")
+    try rhs.requireWhole("diff(lhs:rhs:)")
     var result = DiffResult(
         added: Manifest(),
         removed: Manifest(),
@@ -71,7 +73,8 @@ public func diff(lhs: Manifest, rhs: Manifest) -> DiffResult {
 
 /// Combine multiple manifests, keeping the latest version of each path.
 /// Paths are full paths compared as bytes, as in diff.
-public func union(_ manifests: Manifest...) -> Manifest {
+public func union(_ manifests: Manifest...) throws -> Manifest {
+    for m in manifests { try m.requireWhole("union") }
     var seen: [ByteKey: Entry] = [:]
     for m in manifests {
         for (path, entry) in entryPaths(m.entries) {
@@ -83,7 +86,8 @@ public func union(_ manifests: Manifest...) -> Manifest {
 
 /// Return only entries whose paths exist in all manifests.
 /// Paths are full paths compared as bytes, as in diff.
-public func intersect(_ manifests: Manifest...) -> Manifest {
+public func intersect(_ manifests: Manifest...) throws -> Manifest {
+    for m in manifests { try m.requireWhole("intersect") }
     guard let first = manifests.first else { return Manifest() }
 
     var common = entryPaths(first.entries)
@@ -106,12 +110,14 @@ public func intersect(_ manifests: Manifest...) -> Manifest {
 /// no folder above it, so removing a folder's line while its children
 /// remained wrote them where they read back under another folder, or under
 /// none.
-public func subtract(_ remove: Manifest, from base: Manifest) -> Manifest {
-    subtract(remove, from: base, now: Date())
+public func subtract(_ remove: Manifest, from base: Manifest) throws -> Manifest {
+    try subtract(remove, from: base, now: Date())
 }
 
 /// subtract at a given time of the call (tests give it).
-func subtract(_ remove: Manifest, from base: Manifest, now: Date) -> Manifest {
+func subtract(_ remove: Manifest, from base: Manifest, now: Date) throws -> Manifest {
+    try remove.requireWhole("subtract")
+    try base.requireWhole("subtract")
     let removePaths = Set(entryPaths(remove.entries).keys)
     return keepWithAncestors(base, now: now) { key, _ in !removePaths.contains(key) }
 }
@@ -194,7 +200,7 @@ func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)
             listing.addEntry(child)
             scope.addEntry(child)
         }
-        let id = listing.computeC4ID()
+        let id = listing.canonicalC4ID()
         result.entries[i].c4id = id
         result.entries[i].size = kids.isEmpty ? 0 : scope.calculateDirectorySize(Array(1...kids.count))
         if let t = callTime, id != d.statedID { result.entries[i].timestamp = t }
@@ -292,12 +298,13 @@ public struct MergeResult: Sendable {
 /// reported no file-and-folder clash, took two files whose C4 IDs are null
 /// for the same change, and left a folder it changed with one input's size
 /// and C4 ID.
-public func merge(base: Manifest, local: Manifest, remote: Manifest) -> MergeResult {
-    merge(base: base, local: local, remote: remote, now: Date())
+public func merge(base: Manifest, local: Manifest, remote: Manifest) throws -> MergeResult {
+    try merge(base: base, local: local, remote: remote, now: Date())
 }
 
 /// merge at a given time of the merge (tests give it).
-func merge(base: Manifest, local: Manifest, remote: Manifest, now: Date) -> MergeResult {
+func merge(base: Manifest, local: Manifest, remote: Manifest, now: Date) throws -> MergeResult {
+    for m in [base, local, remote] { try m.requireWhole("merge") }
     let baseMap = entryPaths(base.entries)
     let localMap = entryPaths(local.entries)
     let remoteMap = entryPaths(remote.entries)
@@ -420,7 +427,10 @@ private func ensureFolders(_ merged: inout [ByteKey: Entry]) {
 
 // MARK: - Patch Application
 
-/// Apply a patch to a base manifest.
+/// Apply a patch to a base manifest. A patch whose `base` is set (a message
+/// fragment) applies only to the state its base line names: onto any other
+/// it throws `C4MError.patchIDMismatch`, naming both C4 IDs. A `base` that is
+/// itself a fragment throws `C4MError.unresolvedBase`.
 /// Patch semantics: new entry = addition; different = modification; an
 /// identical restatement with no children under it = removal of the entry
 /// and everything beneath it; an identical directory restated with children
@@ -430,7 +440,8 @@ private func ensureFolders(_ merged: inout [ByteKey: Entry]) {
 /// Breadth-first discovery learns a directory's children before anything
 /// about the directory itself, so its line is necessarily restated
 /// unchanged. To remove a subtree, restate the directory alone.
-public func applyPatch(base: Manifest, patch: Manifest) -> Manifest {
+public func applyPatch(base: Manifest, patch: Manifest) throws -> Manifest {
+    try requirePatchApplies(patch, to: base)
     let baseMap = entryPaths(base.entries)
     var resultMap = baseMap
 

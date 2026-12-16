@@ -33,7 +33,7 @@ struct EpochSecondVectorTests {
         let prettyField = String(pretty.split(separator: " ", omittingEmptySubsequences: true)[1])
         let prettyConverges = try Manifest.unmarshal(pretty).computeC4ID() == m.computeC4ID()
         let field = String(text.split(separator: " ")[1])
-        return (Entry.timestampIsNull(e.timestamp), field, prettyField, m.computeC4ID() == again.computeC4ID() && prettyConverges)
+        return try (Entry.timestampIsNull(e.timestamp), field, prettyField, m.computeC4ID() == again.computeC4ID() && prettyConverges)
     }
 
     @Test("a built entry is null exactly when its time floors to the epoch second", arguments: [
@@ -71,7 +71,7 @@ struct EpochSecondVectorTests {
             return m
         }
         let inside = build(0.5), nullDir = build(0)
-        #expect(inside.computeC4ID() == nullDir.computeC4ID())
+        #expect(try inside.computeC4ID() == nullDir.computeC4ID())
         #expect(try Manifest.unmarshal(try Encoder().encode(inside)).computeC4ID() == inside.computeC4ID())
     }
 
@@ -89,7 +89,7 @@ struct EpochSecondVectorTests {
     func saved() throws {
         let saved = try Self.text("saved", "c4m")
         let m = try Manifest.unmarshal(saved)
-        #expect(m.computeC4ID().string == (try Self.text("root-id", "txt")).trimmingCharacters(in: .whitespacesAndNewlines))
+        #expect(try m.computeC4ID().string == (try Self.text("root-id", "txt")).trimmingCharacters(in: .whitespacesAndNewlines))
         #expect(try Encoder().encode(m) == saved)
     }
 }

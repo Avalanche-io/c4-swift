@@ -73,7 +73,7 @@ struct SubtractAncestorsTests {
     @Test("removing two files: their folder is kept and re-derived at the time of the call")
     func removingFiles() throws {
         let base = try Self.base()
-        let r = subtract(Self.part(base, ["sub/gone.txt", "sub/mid.txt"]), from: base, now: Self.now)
+        let r = try subtract(Self.part(base, ["sub/gone.txt", "sub/mid.txt"]), from: base, now: Self.now)
         try Self.readsBackAsMeant(r, ["sub/", "sub/deep/", "sub/deep/leaf.txt", "top.txt"])
         // deep/ holds what it held: the base's line, time included.
         #expect(Self.line(r, "sub/deep/") == Self.line(base, "sub/deep/"))
@@ -86,7 +86,7 @@ struct SubtractAncestorsTests {
         var deep = try #require(Self.line(r, "sub/deep/"))
         deep.depth = 0
         listing.addEntry(deep)
-        #expect(sub.c4id == listing.computeC4ID())
+        #expect(try sub.c4id == listing.computeC4ID())
         #expect(sub.size == deep.size + Int64(deep.canonical.utf8.count) + 1)
     }
 
@@ -97,7 +97,7 @@ struct SubtractAncestorsTests {
         let base = try Self.base()
         var remove = Manifest()
         remove.addEntry(try #require(Self.line(base, "sub/")))
-        let r = subtract(remove, from: base, now: Self.now)
+        let r = try subtract(remove, from: base, now: Self.now)
         try Self.readsBackAsMeant(r, Self.paths(base))
         // Every folder still holds what it held: each is the base's line.
         for p in Self.paths(base) { #expect(Self.line(r, p) == Self.line(base, p), "\(p)") }
@@ -106,7 +106,7 @@ struct SubtractAncestorsTests {
     @Test("removing a whole subtree removes the folder")
     func removingASubtree() throws {
         let base = try Self.base()
-        let r = subtract(Self.part(base, ["sub/gone.txt", "sub/mid.txt", "sub/deep/leaf.txt"]), from: base, now: Self.now)
+        let r = try subtract(Self.part(base, ["sub/gone.txt", "sub/mid.txt", "sub/deep/leaf.txt"]), from: base, now: Self.now)
         try Self.readsBackAsMeant(r, ["top.txt"])
     }
 
@@ -115,7 +115,7 @@ struct SubtractAncestorsTests {
         // A nested path can only be named with the folders above it, so the
         // remove set holds sub/deep/ too; with nothing left in it, it goes.
         let base = try Self.base()
-        let r = subtract(Self.part(base, ["sub/deep/leaf.txt"]), from: base, now: Self.now)
+        let r = try subtract(Self.part(base, ["sub/deep/leaf.txt"]), from: base, now: Self.now)
         try Self.readsBackAsMeant(r, ["sub/", "sub/gone.txt", "sub/mid.txt", "top.txt"])
         let sub = try #require(Self.line(r, "sub/"))
         #expect(sub.c4id != Self.line(base, "sub/")?.c4id)
@@ -130,9 +130,9 @@ struct SubtractAncestorsTests {
         let at = base.entries.firstIndex { $0.name == "leaf.txt" }!
         base.entries.insert(Entry(mode: .file644, timestamp: base.entries[at].timestamp, size: 2, name: "other.txt",
                                   c4id: C4ID.identify(string: "o\n"), depth: 2), at: at + 1)
-        let r = subtract(Self.part(base, ["sub/deep/leaf.txt"]), from: base, now: Self.now)
+        let r = try subtract(Self.part(base, ["sub/deep/leaf.txt"]), from: base, now: Self.now)
         try Self.readsBackAsMeant(r, ["sub/", "sub/deep/", "sub/deep/other.txt", "sub/gone.txt", "sub/mid.txt", "top.txt"])
-        func listingID(_ folder: String) -> C4ID {
+        func listingID(_ folder: String) throws -> C4ID {
             var listing = Manifest()
             var stack: [String] = []
             for e in r.entries {
@@ -144,10 +144,10 @@ struct SubtractAncestorsTests {
                 }
                 if e.isDir { stack.append(e.name) }
             }
-            return listing.computeC4ID()
+            return try listing.computeC4ID()
         }
-        #expect(Self.line(r, "sub/deep/")?.c4id == listingID("sub/deep/"))
-        #expect(Self.line(r, "sub/")?.c4id == listingID("sub/"))
+        #expect(try Self.line(r, "sub/deep/")?.c4id == listingID("sub/deep/"))
+        #expect(try Self.line(r, "sub/")?.c4id == listingID("sub/"))
         #expect(Self.line(r, "sub/deep/")?.timestamp == Self.clock)
     }
 
@@ -155,7 +155,7 @@ struct SubtractAncestorsTests {
     func removingNothing() throws {
         let base = try Self.base()
         let before = base.marshal()
-        let r = subtract(Manifest(), from: base, now: Self.now)
+        let r = try subtract(Manifest(), from: base, now: Self.now)
         #expect(r.marshal() == before)
         #expect(base.marshal() == before)
     }

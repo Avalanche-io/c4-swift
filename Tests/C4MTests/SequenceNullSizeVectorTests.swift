@@ -29,7 +29,7 @@ struct SequenceNullSizeVectorTests {
     @Test("folded.c4m decodes to the root ID")
     func decodedRootID() throws {
         let m = try Manifest.unmarshal(try Self.text("folded", "c4m"))
-        #expect(m.computeC4ID().string == (try Self.rootID()))
+        #expect(try m.computeC4ID().string == (try Self.rootID()))
     }
 
     @Test("the plate range's size is known 384 (24 of frames, 4 × 90 of list) and the shot range's is null")
@@ -51,11 +51,11 @@ struct SequenceNullSizeVectorTests {
           arguments: ["frames"])
     func fold(form: String) throws {
         let frames = try Manifest.unmarshal(try Self.text(form, "c4m"))
-        let folded = detectSequences(in: frames, minLength: 3)
+        let folded = try detectSequences(in: frames, minLength: 3)
         let shot = try #require(folded.entries.first { $0.name == "shot.[1001-1004].exr" }, "\(form) did not fold")
         #expect(shot.size < 0, "\(form): shot range size \(shot.size)")
         #expect(try folded.marshal() == (try Self.text("folded", "c4m")))
-        #expect(folded.computeC4ID().string == (try Self.rootID()))
+        #expect(try folded.computeC4ID().string == (try Self.rootID()))
     }
 
     /// A known 1.0.x difference. The rule that a size of 0 beside a C4 ID

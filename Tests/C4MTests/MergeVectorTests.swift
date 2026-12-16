@@ -31,7 +31,7 @@ struct MergeVectorTests {
     func vector(_ name: String) throws {
         let local = try Manifest.unmarshal(try Self.text(name, "local", "c4m"))
         let remote = try Manifest.unmarshal(try Self.text(name, "remote", "c4m"))
-        let r = merge(base: Manifest(), local: local, remote: remote, now: Self.clock)
+        let r = try merge(base: Manifest(), local: local, remote: remote, now: Self.clock)
         #expect(Self.conflictLines(r.conflicts) == (try Self.text(name, "conflicts", "txt")))
         #expect(r.merged.marshal() == (try Self.text(name, "merged", "c4m")))
     }
@@ -48,7 +48,7 @@ struct MergeVectorTests {
         local.addEntry(Entry(mode: .file644, timestamp: Date(timeIntervalSince1970: 1_700_000_000), size: 0, name: "l.txt", depth: 0))
         var remote = Manifest()
         remote.addEntry(Entry(mode: .file644, timestamp: Date(timeIntervalSince1970: 1_700_000_100), size: 0, name: "r.txt", depth: 0))
-        let r = merge(base: Manifest(), local: local, remote: remote, now: Self.clock)
+        let r = try merge(base: Manifest(), local: local, remote: remote, now: Self.clock)
         let kept = r.merged.entries.first { $0.name == "ref/" }
         #expect(kept?.c4id == listing)
         #expect(kept?.size == 300)
@@ -66,12 +66,12 @@ struct MergeVectorTests {
             m.addEntry(Entry(mode: .file644, timestamp: Date(timeIntervalSince1970: t), size: size, name: "a.txt", depth: 0))
             return m
         }
-        let r = merge(base: side(10, 1_700_000_000), local: side(20, 1_700_000_100), remote: side(30, 1_700_000_200), now: Self.clock)
+        let r = try merge(base: side(10, 1_700_000_000), local: side(20, 1_700_000_100), remote: side(30, 1_700_000_200), now: Self.clock)
         #expect(r.conflicts.map { $0.path } == ["a.txt"])
         let sizes = Dictionary(uniqueKeysWithValues: r.merged.entries.map { ($0.name, $0.size) })
         #expect(sizes == ["a.txt": 30, "a.txt.conflict": 20])
 
-        let same = merge(base: side(10, 1_700_000_000), local: side(20, 1_700_000_100), remote: side(20, 1_700_000_100), now: Self.clock)
+        let same = try merge(base: side(10, 1_700_000_000), local: side(20, 1_700_000_100), remote: side(20, 1_700_000_100), now: Self.clock)
         #expect(same.conflicts.isEmpty)
         #expect(same.merged.entries.map { $0.size } == [20])
     }

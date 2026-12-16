@@ -35,7 +35,7 @@ struct SiblingFoldVectorTests {
 
     @Test("the fold puts every file and range where the Go reference's -S scan has it, with the same line", arguments: cases)
     func foldGroupsOnlySiblings(_ name: String) throws {
-        let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded")))
+        let folded = try detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded")))
         let scan = try Manifest.unmarshal(try Self.text(name))
         let got = Self.paths(folded), want = Self.paths(scan)
         try #require(got == want, "paths \(got), want \(want)")
@@ -49,7 +49,7 @@ struct SiblingFoldVectorTests {
 
     @Test("the fold of each tree's plain scan is the Go reference's -S scan, byte for byte", arguments: cases)
     func foldIsTheScan(_ name: String) throws {
-        let folded = detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded")))
+        let folded = try detectSequences(in: try Manifest.unmarshal(try Self.text("\(name).unfolded")))
         #expect(try folded.marshal() == (try Self.text(name)))
     }
 
@@ -66,7 +66,7 @@ struct SiblingFoldVectorTests {
         m.addEntry(Entry(mode: FileMode(rawValue: 0x4000 | 0o755), timestamp: t, size: -1, name: "sub/", depth: 1))
         m.addEntry(file("g.txt", 2))
         m.addEntry(file("f.0003.exr", 1))
-        let ranges = detectSequences(in: m).entries.filter(\.isSequence)
+        let ranges = try detectSequences(in: m).entries.filter(\.isSequence)
         #expect(ranges.map(\.name) == ["f.[0001-0003].exr"])
         #expect(ranges.first?.depth == 1)
     }

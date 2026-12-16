@@ -14,40 +14,40 @@ struct OperationsTests {
     }
 
     @Test("Diff: identify additions")
-    func diffAdditions() {
+    func diffAdditions() throws {
         let a = makeManifest(["file1.txt"])
         let b = makeManifest(["file1.txt", "file2.txt"])
 
-        let result = diff(lhs: a, rhs: b)
+        let result = try diff(lhs: a, rhs: b)
         #expect(result.added.entries.count == 1)
         #expect(result.added.entries[0].name == "file2.txt")
         #expect(result.removed.entries.isEmpty)
     }
 
     @Test("Diff: identify removals")
-    func diffRemovals() {
+    func diffRemovals() throws {
         let a = makeManifest(["file1.txt", "file2.txt"])
         let b = makeManifest(["file1.txt"])
 
-        let result = diff(lhs: a, rhs: b)
+        let result = try diff(lhs: a, rhs: b)
         #expect(result.removed.entries.count == 1)
         #expect(result.removed.entries[0].name == "file2.txt")
     }
 
     @Test("Diff: identify modifications")
-    func diffModifications() {
+    func diffModifications() throws {
         var a = Manifest()
         a.addEntry(Entry(mode: .file644, size: 100, name: "file.txt"))
 
         var b = Manifest()
         b.addEntry(Entry(mode: .file644, size: 200, name: "file.txt"))
 
-        let result = diff(lhs: a, rhs: b)
+        let result = try diff(lhs: a, rhs: b)
         #expect(result.modified.entries.count == 1)
     }
 
     @Test("Diff: identify same entries")
-    func diffSame() {
+    func diffSame() throws {
         let id = C4ID.identify(string: "content")
         var a = Manifest()
         a.addEntry(Entry(mode: .file644, size: 100, name: "file.txt", c4id: id))
@@ -55,70 +55,70 @@ struct OperationsTests {
         var b = Manifest()
         b.addEntry(Entry(mode: .file644, size: 100, name: "file.txt", c4id: id))
 
-        let result = diff(lhs: a, rhs: b)
+        let result = try diff(lhs: a, rhs: b)
         #expect(result.same.entries.count == 1)
         #expect(result.isEmpty)
     }
 
     @Test("Diff: empty manifests")
-    func diffEmpty() {
-        let result = diff(lhs: Manifest(), rhs: Manifest())
+    func diffEmpty() throws {
+        let result = try diff(lhs: Manifest(), rhs: Manifest())
         #expect(result.isEmpty)
     }
 
     @Test("Union combines entries")
-    func unionCombines() {
+    func unionCombines() throws {
         let a = makeManifest(["file1.txt"])
         let b = makeManifest(["file2.txt"])
 
-        let result = union(a, b)
+        let result = try union(a, b)
         #expect(result.entries.count == 2)
     }
 
     @Test("Union deduplicates by name")
-    func unionDeduplicates() {
+    func unionDeduplicates() throws {
         let a = makeManifest(["file1.txt"])
         let b = makeManifest(["file1.txt", "file2.txt"])
 
-        let result = union(a, b)
+        let result = try union(a, b)
         #expect(result.entries.count == 2)
     }
 
     @Test("Intersect finds common entries")
-    func intersectCommon() {
+    func intersectCommon() throws {
         let a = makeManifest(["file1.txt", "file2.txt"])
         let b = makeManifest(["file2.txt", "file3.txt"])
 
-        let result = intersect(a, b)
+        let result = try intersect(a, b)
         #expect(result.entries.count == 1)
         #expect(result.entries[0].name == "file2.txt")
     }
 
     @Test("Intersect with disjoint sets")
-    func intersectDisjoint() {
+    func intersectDisjoint() throws {
         let a = makeManifest(["file1.txt"])
         let b = makeManifest(["file2.txt"])
 
-        let result = intersect(a, b)
+        let result = try intersect(a, b)
         #expect(result.entries.isEmpty)
     }
 
     @Test("Subtract removes entries")
-    func subtractRemoves() {
+    func subtractRemoves() throws {
         let base = makeManifest(["file1.txt", "file2.txt", "file3.txt"])
         let remove = makeManifest(["file2.txt"])
 
-        let result = subtract(remove, from: base)
+        let result = try subtract(remove, from: base)
         #expect(result.entries.count == 2)
         #expect(!result.entries.contains { $0.name == "file2.txt" })
     }
 
     @Test("Subtract with no overlap")
-    func subtractNoOverlap() {
+    func subtractNoOverlap() throws {
         let base = makeManifest(["file1.txt"])
         let remove = makeManifest(["file2.txt"])
 
-        let result = subtract(remove, from: base)
+        let result = try subtract(remove, from: base)
         #expect(result.entries.count == 1)
     }
 
@@ -132,23 +132,23 @@ struct OperationsTests {
     }
 
     @Test("ApplyPatch: a directory restated identically with a child under it is deepened, not removed")
-    func applyPatchDeepensRestatedDirectory() {
+    func applyPatchDeepensRestatedDirectory() throws {
         let base = makeTree()
         var patch = Manifest()
         patch.addEntry(Entry(mode: .dir755, size: 10, name: "docs/"))
         patch.addEntry(Entry(mode: .file644, size: 5, name: "guide.md", depth: 1))
 
-        let result = applyPatch(base: base, patch: patch)
+        let result = try applyPatch(base: base, patch: patch)
         #expect(result.entries.map { $0.name }.sorted() == ["a.txt", "docs/", "guide.md", "readme.md"])
     }
 
     @Test("ApplyPatch: a directory restated alone is removed together with its descendants")
-    func applyPatchRemovesDirectoryWithDescendants() {
+    func applyPatchRemovesDirectoryWithDescendants() throws {
         let base = makeTree()
         var patch = Manifest()
         patch.addEntry(Entry(mode: .dir755, size: 10, name: "docs/"))
 
-        let result = applyPatch(base: base, patch: patch)
+        let result = try applyPatch(base: base, patch: patch)
         #expect(result.entries.map { $0.name } == ["a.txt"])
     }
 }

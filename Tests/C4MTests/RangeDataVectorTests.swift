@@ -68,7 +68,7 @@ struct RangeDataVectorTests {
     @Test("subtract keeps the list of each range left, and only those")
     func subtractKeeps() throws {
         let folded = try Self.load("folded")
-        let left = subtract(try Self.load("no-plate"), from: folded)
+        let left = try subtract(try Self.load("no-plate"), from: folded)
         let plate = try #require(left.entries.first { $0.isSequence })
         #expect(left.rangeData.keys.sorted { $0.string < $1.string } == [plate.c4id!])
         #expect(left.rangeData[plate.c4id!] == folded.rangeData[plate.c4id!])
@@ -77,9 +77,9 @@ struct RangeDataVectorTests {
     @Test("diff's parts carry the lists of the ranges they hold")
     func diffParts() throws {
         let folded = try Self.load("folded"), plain = try Self.load("plain"), noPlate = try Self.load("no-plate")
-        let add = diff(lhs: plain, rhs: folded)
+        let add = try diff(lhs: plain, rhs: folded)
         #expect(add.added.rangeData == folded.rangeData)
-        let rm = diff(lhs: folded, rhs: noPlate)
+        let rm = try diff(lhs: folded, rhs: noPlate)
         let plate = try #require(rm.removed.entries.first { $0.isSequence })
         #expect(Array(rm.removed.rangeData.keys) == [plate.c4id!])
         #expect(rm.same.rangeData == noPlate.rangeData)
@@ -105,7 +105,7 @@ struct RangeDataVectorTests {
         let m = try Self.load(name)
         var bare = m
         bare.rangeData = [:]
-        #expect(m.computeC4ID() == bare.computeC4ID())
+        #expect(try m.computeC4ID() == bare.computeC4ID())
         #expect(try m.marshal() != (try bare.marshal()) || m.rangeData.isEmpty)
     }
 }

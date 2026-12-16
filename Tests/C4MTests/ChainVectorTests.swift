@@ -24,7 +24,7 @@ struct ChainVectorTests {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         let manifest = try Manifest.unmarshal(input)
-        #expect(manifest.computeC4ID().string == expected)
+        #expect(try manifest.computeC4ID().string == expected)
     }
 
     @Test("bad-validator.c4m is rejected (closing validator mismatch)")

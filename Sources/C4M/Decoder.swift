@@ -22,7 +22,10 @@ public struct Decoder: Sendable {
 
     /// Decode the input into a Manifest.
     /// Entry-only format with patch boundary support:
-    /// - First bare C4 ID (before entries) = external base reference
+    /// - First bare C4 ID (before entries) = external base reference: the
+    ///   c4m is a message fragment, a patch over that base, and describes no
+    ///   tree until the base is resolved. The base is kept as `base` and the
+    ///   section's lines as `entries`.
     /// - Subsequent bare C4 IDs = inline checkpoints (must match accumulated state)
     public mutating func decode() throws -> Manifest {
         var manifest = Manifest()
@@ -59,9 +62,11 @@ public struct Decoder: Sendable {
                 }
 
                 if firstLine && section.isEmpty {
-                    // First non-blank line: external base reference. There is
-                    // no accumulated content to verify against — the consumer
-                    // must fetch the base manifest independently.
+                    // First non-blank line: external base reference, so the
+                    // c4m is a message fragment. There is no accumulated
+                    // content to verify against; the consumer must fetch the
+                    // base and make the fragment whole before reading it as a
+                    // tree.
                     manifest.base = id
                     externalBase = true
                 } else {
@@ -77,7 +82,7 @@ public struct Decoder: Sendable {
                         var patch = Manifest()
                         patch.entries = section
                         let base = manifest.base
-                        manifest = applyPatch(base: manifest, patch: patch)
+                        manifest = try applyPatch(base: manifest, patch: patch)
                         manifest.base = base // applyPatch builds a fresh manifest; the reference survives
                     }
                     section = []
@@ -90,7 +95,7 @@ public struct Decoder: Sendable {
                     // deferral covers EVERY checkpoint of such a stream, not
                     // just the first (found by the libc4 conformance port).
                     if !externalBase {
-                        let made = manifest.computeC4ID()
+                        let made = manifest.canonicalC4ID()
                         if made != id { throw C4MError.patchIDMismatch(names: id, makes: made) }
                     }
                 }
@@ -128,7 +133,7 @@ public struct Decoder: Sendable {
             var patch = Manifest()
             patch.entries = section
             let base = manifest.base
-            manifest = applyPatch(base: manifest, patch: patch)
+            manifest = try applyPatch(base: manifest, patch: patch)
             manifest.base = base
         }
 

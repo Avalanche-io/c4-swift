@@ -9,7 +9,10 @@ public struct Manifest: Sendable, Codable {
     /// The ordered list of entries.
     public var entries: [Entry]
 
-    /// Base manifest reference (from first-line bare C4 ID).
+    /// Base manifest reference (from first-line bare C4 ID). When it is set,
+    /// the manifest is a message fragment: `entries` are a patch over that
+    /// base, not a tree, and every function that reads entries as a tree
+    /// throws `C4MError.unresolvedBase` until the base is resolved.
     public var base: C4ID?
 
     /// Inline ID lists keyed by sequence C4 ID (bare concatenation).
@@ -191,7 +194,17 @@ public struct Manifest: Sendable, Codable {
     /// A manifest holding a name the format forbids, at any depth, has no C4
     /// ID (no conforming c4m text exists to hash) and gets the nil ID, the
     /// format's "unavailable", as in Go.
-    public func computeC4ID() -> C4ID {
+    ///
+    /// A fragment (a base set and unresolved) has no C4 ID of its own: it
+    /// throws `C4MError.unresolvedBase`, naming the base. Through 1.0.27 it
+    /// returned the ID of the fragment's own lines as if they were the tree.
+    public func computeC4ID() throws -> C4ID {
+        try requireWhole("computeC4ID")
+        return canonicalC4ID()
+    }
+
+    /// computeC4ID for the library's own manifests, which never hold a base.
+    func canonicalC4ID() -> C4ID {
         if entries.contains(where: { isPathName($0.name) }) {
             return C4ID(digest: [UInt8](repeating: 0, count: 64))
         }
@@ -213,8 +226,12 @@ public struct Manifest: Sendable, Codable {
     /// True if any entries have null metadata.
     public var hasNullValues: Bool { entries.contains { $0.hasNullValues } }
 
-    /// Validate the manifest for basic correctness.
-    public func validate() throws {
+    /// Validate the manifest for basic correctness. A fragment's lines are
+    /// checked as any section's are, and it is not refused; what is returned
+    /// says it is a fragment, naming its base (nil for a whole c4m). Through
+    /// 1.0.27 a fragment passed with nothing said.
+    @discardableResult
+    public func validate() throws -> String? {
         if version.isEmpty { throw C4MError.invalidEntry(0, "missing version") }
 
         var seen = Set<ByteKey>()
@@ -246,6 +263,10 @@ public struct Manifest: Sendable, Codable {
                 dirStack[e.depth] = e.name
             }
         }
+        if let base {
+            return "fragment: a patch over \(base.string); it describes no tree until that base is resolved"
+        }
+        return nil
     }
 
     /// The entries' names, sorted: each entry's bare name, not its full path
