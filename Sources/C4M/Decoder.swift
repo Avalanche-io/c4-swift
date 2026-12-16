@@ -57,8 +57,9 @@ public struct Decoder: Sendable {
 
             // Check for bare C4 ID line (exactly 90 chars starting with "c4")
             if Decoder.isBareC4ID(trimmed) {
-                guard let id = C4ID(trimmed) else {
-                    throw C4MError.invalidEntry(lineIndex, "invalid C4 ID")
+                let id: C4ID
+                do { id = try C4ID.parse(trimmed) } catch {
+                    throw C4MError.invalidEntry(lineIndex, "invalid C4 ID: \(error)")
                 }
 
                 if firstLine && section.isEmpty {
@@ -409,10 +410,10 @@ public struct Decoder: Sendable {
             let remaining = Decoder.utf8Slice(chars, pos, chars.count).trimmingCharacters(in: .whitespaces)
             if remaining.isEmpty || remaining == "-" {
                 c4id = nil
-            } else if let parsed = C4ID(remaining) {
-                c4id = parsed
             } else {
-                throw C4MError.invalidEntry(lineNum, "invalid C4 ID '\(remaining)'")
+                do { c4id = try C4ID.parse(remaining) } catch {
+                    throw C4MError.invalidEntry(lineNum, "invalid C4 ID '\(remaining)': \(error)")
+                }
             }
         }
 

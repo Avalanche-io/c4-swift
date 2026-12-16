@@ -51,6 +51,38 @@ struct C4IDTests {
         #expect(C4ID("c4" + String(repeating: "0", count: 88)) == nil) // 0 is not in base58
     }
 
+    /// S103: the two forms the Go reference refuses too. Text whose first two
+    /// characters aren't "c4", and 88 base58 digits worth 2^512 or more (no
+    /// 64-byte digest is), are not C4 IDs. The largest digest, 2^512 - 1,
+    /// still parses and spells itself back.
+    @Test("a C4 ID not starting c4, or worth 2^512 or more, is refused")
+    func parseRefusesPrefixAndOverflow() {
+        let body = "11111111111111111111111111111111111111111111111111111111111111111111111111111Vf87B9opoow"
+        #expect(C4ID("c4" + body) != nil)
+        for prefix in ["c5", "xx", "C4", "4c", "c ", " c"] {
+            #expect(C4ID(prefix + body) == nil, "\(prefix)")
+        }
+        // The largest C4 ID, from this library's own encoder, pinned to the
+        // literal; the range check compares against its digits.
+        let max = C4ID(digest: [UInt8](repeating: 0xFF, count: 64))
+        #expect(max.string == "c467rpwLCuS5DGA8KGZXKsVQ7dnPb9goRLoKfgGbLfQg9WoLUgNY77E2jT11fem3coV9nAkguBACzrU1iyZM4B8roQ")
+        #expect(C4ID.largestDigits.count == 88)
+        #expect(String(decoding: C4ID.largestDigits.map { Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".utf8)[Int($0)] }, as: UTF8.self) == String(max.string.dropFirst(2)))
+        #expect(C4ID(max.string)?.digest == max.digest)
+        for over in [
+            "c467rpwLCuS5DGA8KGZXKsVQ7dnPb9goRLoKfgGbLfQg9WoLUgNY77E2jT11fem3coV9nAkguBACzrU1iyZM4B8roR", // 2^512
+            "c467rpwLCuS5DGA8KGZXKsVQ7dnPb9goRLoKfgGbLfQg9WoLUgNY77E2jT11fem3coV9nAkguBACzrU1iyZM4B8roW", // 2^512 + 5
+            "c4" + String(repeating: "z", count: 88),                                                      // 58^88 - 1
+        ] {
+            #expect(C4ID(over) == nil, "\(over)")
+            // In a c4m, as an entry's ID or as a bare line, it is an error
+            // naming the line, never a value.
+            for text in ["-rw-r--r-- 2026-01-02T09:04:00Z 1 a.txt \(over)\n", "\(over)\n-rw-r--r-- 2026-01-02T09:04:00Z 1 a.txt -\n"] {
+                #expect(throws: C4MError.self) { try Manifest.unmarshal(text) }
+            }
+        }
+    }
+
     @Test("C4ID is Comparable")
     func comparable() {
         let id1 = C4ID.identify(data: Data("aaa".utf8))

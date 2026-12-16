@@ -38,10 +38,55 @@ public struct C4ID: Sendable, Hashable, Codable, CustomStringConvertible {
         self.string = Self.encode(digest)
     }
 
-    /// Parse a 90-character C4 ID string.
+    /// Parse a 90-character C4 ID string; nil for anything that is not a C4
+    /// ID (see `parse(utf8:)`).
     public init?(_ string: String) {
-        guard let d = Self.decode(string) else { return nil }
-        self.digest = d
+        guard let id = try? Self.parse(string) else { return nil }
+        self = id
+    }
+
+    /// Why text is not a C4 ID. A C4 ID is exactly 90 bytes, "c4" then 88
+    /// base58 digits (left-padded with "1") naming a number below 2^512;
+    /// anything else is refused, never truncated or wrapped. The checks are
+    /// made in this order, and the first that fails is the one named.
+    public enum ParseError: Error, Equatable, Sendable, CustomStringConvertible {
+        /// The text is not 90 bytes long (its length in bytes).
+        case length(Int)
+        /// The first two bytes are not exactly "c4".
+        case prefix
+        /// The byte at this 0-based position is outside the base58 alphabet
+        /// (the first such byte).
+        case character(Int)
+        /// The 88 digits name a number of 2^512 or more, which no 64-byte
+        /// digest is.
+        case range
+
+        public var description: String {
+            switch self {
+            case .length(let n): return "c4: not a C4 ID: it is \(n) bytes long, and a C4 ID is 90"
+            case .prefix: return "c4: not a C4 ID: it does not start with \"c4\""
+            case .character(let i): return "c4: not a C4 ID: byte \(i) is not a base58 digit"
+            case .range: return "c4: not a C4 ID: its digits name a number of 2^512 or more"
+            }
+        }
+    }
+
+    /// Parse C4 ID text, throwing `ParseError` naming why it is not one.
+    public static func parse(_ string: String) throws -> C4ID {
+        try parse(utf8: Array(string.utf8))
+    }
+
+    /// Parse C4 ID text given as bytes, throwing `ParseError` naming why it
+    /// is not one. Every route by which this library reads C4 ID text (the
+    /// initialiser, the c4m decoder's ID fields, bare lines and inline ID
+    /// lists, and Codable) comes here.
+    public static func parse(utf8 bytes: [UInt8]) throws -> C4ID {
+        let digest = try decode(bytes)
+        return C4ID(digest: digest, string: String(decoding: bytes, as: UTF8.self))
+    }
+
+    private init(digest: [UInt8], string: String) {
+        self.digest = digest
         self.string = string
     }
 
@@ -91,10 +136,9 @@ public struct C4ID: Sendable, Hashable, Codable, CustomStringConvertible {
             self = .void
             return
         }
-        guard let id = C4ID(s) else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid C4 ID: \(s)")
+        do { self = try C4ID.parse(s) } catch {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid C4 ID: \(s): \(error)")
         }
-        self = id
     }
 
     public func encode(to encoder: Swift.Encoder) throws {
@@ -150,18 +194,33 @@ public struct C4ID: Sendable, Hashable, Codable, CustomStringConvertible {
         return String(bytes: encoded, encoding: .ascii)!
     }
 
-    /// Decode a 90-character C4 ID string to 64 bytes. Returns nil on invalid input.
-    private static func decode(_ string: String) -> [UInt8]? {
-        let bytes = Array(string.utf8)
-        guard bytes.count == 90, bytes[0] == UInt8(ascii: "c"), bytes[1] == UInt8(ascii: "4") else {
-            return nil
+    /// The digits of the largest C4 ID, 2^512 - 1 (64 bytes of 0xff):
+    /// "c467rpwLCuS5DGA8KGZXKsVQ7dnPb9goRLoKfgGbLfQg9WoLUgNY77E2jT11fem3coV9nAkguBACzrU1iyZM4B8roQ",
+    /// as alphabet values, from this library's own encoder.
+    static let largestDigits: [UInt8] = Array(encode([UInt8](repeating: 0xFF, count: 64)).utf8.dropFirst(2)).map { base58Lookup[Int($0)] }
+
+    /// Decode 90 bytes of C4 ID text to the 64-byte digest, checking length,
+    /// then prefix, then each digit, then range, and throwing the first fault.
+    /// Through 1.0.27 a value of 2^512 or more (88 base58 digits reach
+    /// 58^88 - 1) was accepted and kept its low 64 bytes, so "c467rp…roR",
+    /// 2^512, read as the nil ID, where the Go reference kept the high bytes.
+    private static func decode(_ bytes: [UInt8]) throws -> [UInt8] {
+        guard bytes.count == 90 else { throw ParseError.length(bytes.count) }
+        guard bytes[0] == UInt8(ascii: "c"), bytes[1] == UInt8(ascii: "4") else { throw ParseError.prefix }
+        for i in 2 ..< 90 where base58Lookup[Int(bytes[i])] == 0xFF { throw ParseError.character(i) }
+        // The width is fixed, so a value of 2^512 or more is exactly digits
+        // that compare above the largest C4 ID's, digit by digit in the
+        // alphabet's order: the text is refused before it is decoded.
+        for i in 2 ..< 90 {
+            let d = base58Lookup[Int(bytes[i])], m = largestDigits[i - 2]
+            if d < m { break }
+            if d > m { throw ParseError.range }
         }
 
         // Convert base-58 digits (positions 2..89) to a big integer
         var num = [UInt32]() // big-endian limbs, base 2^32
         for i in 2 ..< 90 {
             let digit = base58Lookup[Int(bytes[i])]
-            if digit == 0xFF { return nil }
 
             // multiply existing number by 58 and add digit
             var carry = UInt64(digit)
