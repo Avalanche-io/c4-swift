@@ -1,11 +1,11 @@
 import Foundation
 
 /// A c4m whose first line is a bare C4 ID is a fragment: a patch over the
-/// base that line names. It describes no tree by itself. The maintainer,
-/// 2026-12-16: "a c4m that has a base must be made whole to be applyable at
-/// all. It is simply an incomplete c4m if the base chain cannot be fully
-/// constructed", and "One should never think of a c4m with a base complete.
-/// It is a message fragment."
+/// base that line names. It describes no tree by itself: by the maintainer's
+/// ruling of 2026-12-16 (the c4m specification, "First-Line Bare C4 ID
+/// (External Base Reference)"), a fragment is made whole, its base chain
+/// constructed in full, before anything applies it or reads it as a tree,
+/// and one whose base chain can't be constructed is refused.
 ///
 /// This port has no store to read a base from, so every function that reads
 /// a manifest's entries as a tree (computeC4ID, canonical(), pathList,
