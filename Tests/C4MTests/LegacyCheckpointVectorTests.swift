@@ -90,14 +90,23 @@ struct LegacyCheckpointVectorTests {
         }
     }
 
-    // The refusal's exact text. It names neither C4 ID (the Go reference
-    // names both); that is the message as it stands, pinned so a change to it
-    // is deliberate.
+    // The refusal's exact text: it names the C4 ID on the checkpoint's line
+    // and the state the sections before it make, as the Go reference does
+    // ("it names X; the sections before it make Y"). Through 1.0.27 it named
+    // neither. Pinned so a change to it is deliberate.
     @Test("the refusal's message")
     func refusalMessage() throws {
         let a = Self.state([("f", "f\n")])
         let y = Self.state([("f", "f\n"), ("j", "j\n")])
         let bad = y.marshal() + a.computeC4ID().string + "\n" + Self.state([("k", "k\n")]).marshal()
-        #expect(Self.refusals(bad) == ["c4m: patch ID does not match prior content", "c4m: patch ID does not match prior content"])
+        let want = "c4m: patch ID does not match prior content: it names \(a.computeC4ID().string); the sections before it make \(y.computeC4ID().string)"
+        #expect(Self.refusals(bad) == [want, want])
+        do {
+            _ = try Manifest.unmarshal(bad)
+            Issue.record("expected a refusal")
+        } catch let C4MError.patchIDMismatch(names, makes) {
+            #expect(names == a.computeC4ID())
+            #expect(makes == y.computeC4ID())
+        }
     }
 }

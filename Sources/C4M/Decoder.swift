@@ -89,8 +89,9 @@ public struct Decoder: Sendable {
                     // defers to the resolver that fetches the base. The
                     // deferral covers EVERY checkpoint of such a stream, not
                     // just the first (found by the libc4 conformance port).
-                    if !externalBase && manifest.computeC4ID() != id {
-                        throw C4MError.patchIDMismatch
+                    if !externalBase {
+                        let made = manifest.computeC4ID()
+                        if made != id { throw C4MError.patchIDMismatch(names: id, makes: made) }
                     }
                 }
                 firstLine = false
