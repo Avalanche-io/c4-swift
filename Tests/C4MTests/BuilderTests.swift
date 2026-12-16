@@ -95,7 +95,7 @@ struct BuilderTests {
         #expect(m.entries.count == 2)
     }
 
-    // MARK: - A folder's size (S108)
+    // MARK: - A folder's size
 
     // B: the core `c4 id` scan of a real tree (one.txt "ONE", two.txt "2",
     // sub/new.txt "n", sub/s.txt "s", every time 2026-01-02T09:04:00Z).
