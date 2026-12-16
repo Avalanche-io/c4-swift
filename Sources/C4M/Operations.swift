@@ -177,7 +177,13 @@ func keepWithAncestors(_ base: Manifest, now: Date, keep: (ByteKey, Entry) -> Bo
 /// With now nil every folder keeps its stated time: folding a range makes
 /// a different listing of the same folder on disk, whose time is its own
 /// (the Go reference's c4 id -S scans it), so detectSequences passes nil.
-func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)], now: Date?) {
+///
+/// keep names, by index, the fields a folder's line states and keeps
+/// (ManifestBuilder.build()): a kept size or C4 ID is left as it is, and a
+/// folder with nothing listed that keeps a C4 ID other than the empty
+/// listing's is carried by reference, so its size, if derived, is null.
+func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)], now: Date?,
+                keep: [Int: (size: Bool, id: Bool)] = [:]) {
     let callTime = now.map { Date(timeIntervalSince1970: floor($0.timeIntervalSince1970)) }
     // Deepest first, so each listing is read with its children's final
     // lines; a folder's time doesn't enter its own C4 ID, only its parent's,
@@ -200,9 +206,16 @@ func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)
             listing.addEntry(child)
             scope.addEntry(child)
         }
-        let id = listing.canonicalC4ID()
+        let kept = keep[i] ?? (size: false, id: false)
+        let id = kept.id ? result.entries[i].c4id : listing.canonicalC4ID()
         result.entries[i].c4id = id
-        result.entries[i].size = kids.isEmpty ? 0 : scope.calculateDirectorySize(Array(1...kids.count))
+        if !kept.size {
+            if kids.isEmpty {
+                result.entries[i].size = kept.id && id != Manifest.emptyListingID ? -1 : 0
+            } else {
+                result.entries[i].size = scope.calculateDirectorySize(Array(1...kids.count))
+            }
+        }
         if let t = callTime, id != d.statedID { result.entries[i].timestamp = t }
     }
 }

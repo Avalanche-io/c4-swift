@@ -9,8 +9,14 @@ public final class ManifestBuilder: @unchecked Sendable {
     /// `build()` from what is under it (see `build()`).
     @usableFromInline static let derivedSize: Int64 = .min
 
-    /// Indices of the folders whose size `build()` derives.
-    private var derived: [Int] = []
+    /// The default `c4id` of `addDir`, telling "not stated" apart from a
+    /// stated nil: the folder's C4 ID is derived at `build()`. It is the C4
+    /// ID of this fixed text, and is never written.
+    @usableFromInline static let derivedID = C4ID.identify(string: "c4-swift ManifestBuilder: a folder's C4 ID, derived at build()")
+
+    /// The folders `build()` derives a field of: index, and which fields
+    /// the caller stated.
+    private var derived: [(index: Int, keepSize: Bool, keepID: Bool)] = []
 
     public init() {
         self.manifest = Manifest()
@@ -58,7 +64,7 @@ public final class ManifestBuilder: @unchecked Sendable {
         mode: FileMode = .dir755,
         timestamp: Date = Date(timeIntervalSince1970: 0),
         size: Int64 = ManifestBuilder.derivedSize,
-        c4id: C4ID? = nil
+        c4id: C4ID? = ManifestBuilder.derivedID
     ) -> DirBuilder {
         appendDir(name, mode: mode, timestamp: timestamp, size: size, c4id: c4id, depth: 0)
         return DirBuilder(root: self, parentDepth: 0)
@@ -66,18 +72,30 @@ public final class ManifestBuilder: @unchecked Sendable {
 
     // MARK: - Build
 
-    /// Construct the manifest. A folder added without a `size` has the size
-    /// of what is under it, as the format defines a folder's size (its
+    /// Construct the manifest. Each field of a folder stands alone: a `size`
+    /// or `c4id` the caller stated is kept as stated, nil included, and one
+    /// not stated is derived here from what is listed under the folder, as
+    /// the format defines them and as core's normaliser derives them: the C4
+    /// ID is that of the folder's one-level listing, the size its
     /// descendants' sizes plus the bytes of its listing and of every listing
-    /// beneath it), derived here; it is null when something under it has a
-    /// null size. A folder with nothing under it is empty, size 0, unless its
-    /// `c4id` names another listing (the folder carried by reference), whose
-    /// size is not known here and stays null. A stated `size` is kept as
-    /// stated. Through 1.0.27 a folder added without a size was written 0,
-    /// whatever it held.
+    /// beneath it, deepest first, so each C4 ID is known before its parent's
+    /// size counts it. A size is null when something under the folder has a
+    /// null size. An empty folder is size 0 with the empty listing's C4 ID.
+    /// A folder with nothing listed and a stated C4 ID is carried by
+    /// reference: the C4 ID is kept, and its size, unless stated, is 0 only
+    /// when that C4 ID is the empty listing's, otherwise null.
+    ///
+    /// A message fragment (`withBaseID`) is a patch, not a tree: nothing is
+    /// derived, and a field not stated is null.
+    ///
+    /// Through 1.0.27 a folder added without a size was written 0, whatever
+    /// it held, and without a C4 ID was written with none.
     public func build() -> Manifest {
         var m = manifest
-        m.deriveFolderSizes(at: derived)
+        guard m.base == nil else { return m }
+        var keep: [Int: (size: Bool, id: Bool)] = [:]
+        for d in derived { keep[d.index] = (d.keepSize, d.keepID) }
+        deriveDirs(&m, derived.map { (index: $0.index, statedID: m.entries[$0.index].c4id) }, now: nil, keep: keep)
         return m
     }
 
@@ -88,14 +106,17 @@ public final class ManifestBuilder: @unchecked Sendable {
     }
 
     fileprivate func appendDir(_ name: String, mode: FileMode, timestamp: Date, size: Int64, c4id: C4ID?, depth: Int) {
-        let derive = size == ManifestBuilder.derivedSize
-        if derive { derived.append(manifest.entries.count) }
+        let keepSize = size != ManifestBuilder.derivedSize
+        let keepID = c4id != ManifestBuilder.derivedID
+        if !keepSize || !keepID {
+            derived.append((index: manifest.entries.count, keepSize: keepSize, keepID: keepID))
+        }
         manifest.addEntry(Entry(
             mode: mode,
             timestamp: timestamp,
-            size: derive ? -1 : size,
+            size: keepSize ? size : -1,
             name: name.hasSuffix("/") ? name : name + "/",
-            c4id: c4id,
+            c4id: keepID ? c4id : nil,
             depth: depth
         ))
     }
@@ -140,7 +161,7 @@ public final class DirBuilder: @unchecked Sendable {
         mode: FileMode = .dir755,
         timestamp: Date = Date(timeIntervalSince1970: 0),
         size: Int64 = ManifestBuilder.derivedSize,
-        c4id: C4ID? = nil
+        c4id: C4ID? = ManifestBuilder.derivedID
     ) -> DirBuilder {
         root.appendDir(name, mode: mode, timestamp: timestamp, size: size, c4id: c4id, depth: parentDepth + 1)
         return DirBuilder(root: root, parentDepth: parentDepth + 1, parent: self)

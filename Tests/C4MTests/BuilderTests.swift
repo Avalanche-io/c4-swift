@@ -125,25 +125,124 @@ struct BuilderTests {
         #expect(try m.computeC4ID() == (try Manifest.unmarshal(Self.bText).computeC4ID()))
     }
 
-    @Test("a nested folder's size counts the folder under it")
-    func nestedFolderSize() throws {
+    /// A folder inside a folder, nothing stated on either: the text the
+    /// builder writes is core's `c4 id` normaliser's text for the same tree,
+    /// byte for byte (taken from core's normaliser on 1.0.28). Each folder's
+    /// C4 ID is derived before its parent's size, which counts the child's
+    /// line, C4 ID included: through 1.0.27 lib/ was written with no C4 ID
+    /// and src/ 89 bytes short (1252, where core derives 1341).
+    @Test("a folder inside a folder gets its C4 ID before its parent's size, as core's normaliser derives them")
+    func nestedFolderSizeAndID() throws {
+        let t = Date(timeIntervalSince1970: 1_767_225_600)  // 2026-01-01T00:00:00Z
+        func id(_ s: String) -> C4ID { C4ID.identify(string: s) }
         let m = ManifestBuilder()
-            .addDir("a")
-                .addDir("b")
-                    .addFile("f.txt", size: 5)
+            .addFile("root.txt", timestamp: t, size: 9, c4id: id("root file"))
+            .addDir("src/", timestamp: t)
+                .addFile("a.swift", timestamp: t, size: 500, c4id: id("a"))
+                .addFile("b.swift", timestamp: t, size: 300, c4id: id("b"))
+                .addDir("lib/", timestamp: t)
+                    .addFile("core.swift", timestamp: t, size: 3, c4id: id("core"))
                 .endDir()
             .end()
             .build()
-        // The same tree with the folder sizes left null, derived the way the
-        // library derives a null folder size everywhere else.
-        var same = ManifestBuilder().addDir("a", size: -1).addDir("b", size: -1).addFile("f.txt", size: 5).end().build()
-        same.canonicalize()
-        let b = try #require(m.getEntry(path: "a/b/")?.size)
-        let a = try #require(m.getEntry(path: "a/")?.size)
-        #expect(b > 5)
-        #expect(a > b)
-        #expect(try b == same.getEntry(path: "a/b/")?.size)
-        #expect(try a == same.getEntry(path: "a/")?.size)
+        #expect(m.marshal() == """
+        -rw-r--r-- 2026-01-01T00:00:00Z 9 root.txt c432e6bR6xzQxuRiXSf5Q1W3GERz4t5st8dZJAybzfJRhgxTs8iPVTgk9ua8iwKh6fMQ9msHfqE2RKWsQTbG9Joanx
+        drwxr-xr-x 2026-01-01T00:00:00Z 1341 src/ c41srnzSRisLvyfNBvDrfg8fbRUFfmdkVkX8G3wrQUgf3mJVxm19qMCCdYHSDrk99qjDWz3GZiwXzES1rQ676uN3B7
+          -rw-r--r-- 2026-01-01T00:00:00Z 500 a.swift c41dF3bGD8iqVcrJJQpS6fEsVgg9iKeNHGCCEhK2C2cGYRm2dx8xeFU1wKbkBsCWdefaz82KeyfbBf8Pfkpm4C56cc
+          -rw-r--r-- 2026-01-01T00:00:00Z 300 b.swift c42eZGVoPnaooPQKkZQFrwnTKhsHwi8GZftxNyzKBfx3dZJm5Zzuy6JbTA2eZDLdL8PCPQ51f3SvLLBA7V3fjLZ8Nm
+          drwxr-xr-x 2026-01-01T00:00:00Z 139 lib/ c41axaVnK8PGEKP8A4VKRD8d5RibC7otpqwfk5Ts2obnp3bQeW5zYDARc2VKV5LdwCVh4Sz3Y61HYKXAWHKrjoZHRq
+            -rw-r--r-- 2026-01-01T00:00:00Z 3 core.swift c45T6BpS92PhkCPKj5ETtKyZyseJ8TGoS6XRBGKKp6oumFdNhhRDTKLWtPwgmA89ghCt629RGEPCXweREs81MQ2rXP
+
+        """)
+    }
+
+    @Test("a stated size is kept, null included, and the C4 ID not stated is still derived")
+    func statedSizeKeptIDDerived() throws {
+        let f = C4ID.identify(string: "f")
+        let m = ManifestBuilder()
+            .addDir("snapshots/", size: -1)
+                .addFile("000.json", size: 8, c4id: f)
+            .end()
+            .addDir("plain/")
+                .addFile("000.json", size: 8, c4id: f)
+            .end()
+            .addDir("stated/", size: 7, c4id: f)
+                .addFile("x.txt", size: 1, c4id: f)
+            .end()
+            .build()
+        let snapshots = try #require(try m.getEntry(path: "snapshots/"))
+        let plain = try #require(try m.getEntry(path: "plain/"))
+        #expect(snapshots.size == -1)
+        #expect(snapshots.c4id != nil)
+        #expect(snapshots.c4id == plain.c4id)
+        #expect(plain.size > 8)
+        #expect(try m.getEntry(path: "stated/")?.size == 7)
+        #expect(try m.getEntry(path: "stated/")?.c4id == f)
+    }
+
+    @Test("a stated null size under a folder leaves that folder's derived size null")
+    func statedNullChildSize() throws {
+        let f = C4ID.identify(string: "f")
+        let m = ManifestBuilder()
+            .addDir("a/")
+                .addDir("b/", size: -1)
+                    .addFile("x.txt", size: 1, c4id: f)
+                .endDir()
+            .end()
+            .build()
+        #expect(try m.getEntry(path: "a/b/")?.size == -1)
+        #expect(try m.getEntry(path: "a/")?.size == -1)
+        #expect(try m.getEntry(path: "a/")?.c4id != nil)
+    }
+
+    @Test("a C4 ID stated, null included, is kept while the size is derived")
+    func statedIDKept() throws {
+        let f = C4ID.identify(string: "f")
+        let m = ManifestBuilder()
+            .addDir("nullid/", c4id: nil)
+                .addFile("x.txt", size: 1, c4id: f)
+            .end()
+            .addDir("named/", c4id: f)
+                .addFile("x.txt", size: 1, c4id: f)
+            .end()
+            .build()
+        let a = try #require(try m.getEntry(path: "nullid/"))
+        let b = try #require(try m.getEntry(path: "named/"))
+        #expect(a.c4id == nil)
+        #expect(b.c4id == f)
+        #expect(a.size > 1)
+        #expect(b.size == a.size)
+    }
+
+    @Test("an empty folder is size 0 with the empty listing's C4 ID; one carried by reference keeps its C4 ID")
+    func emptyAndByReference() throws {
+        let elsewhere = C4ID.identify(string: "a listing held elsewhere")
+        let m = ManifestBuilder()
+            .addDir("empty/").end()
+            .addDir("byref/", c4id: elsewhere).end()
+            .addDir("emptyref/", c4id: C4ID.identify(data: Data())).end()
+            .addDir("nullref/", c4id: nil).end()
+            .build()
+        #expect(try m.getEntry(path: "empty/")?.size == 0)
+        #expect(try m.getEntry(path: "empty/")?.c4id == C4ID.identify(data: Data()))
+        #expect(try m.getEntry(path: "byref/")?.size == -1)
+        #expect(try m.getEntry(path: "byref/")?.c4id == elsewhere)
+        #expect(try m.getEntry(path: "emptyref/")?.size == 0)
+        #expect(try m.getEntry(path: "nullref/")?.size == -1)
+        #expect(try m.getEntry(path: "nullref/")?.c4id == nil)
+    }
+
+    @Test("a fragment's folders are not derived: what is unstated is null")
+    func fragmentNotDerived() throws {
+        let m = ManifestBuilder()
+            .withBaseID(C4ID.identify(string: "base"))
+            .addDir("sub/")
+                .addFile("new.txt", size: 1, c4id: C4ID.identify(string: "n"))
+            .end()
+            .build()
+        let sub = try #require(m.entries.first { $0.name == "sub/" })
+        #expect(sub.size == -1)
+        #expect(sub.c4id == nil)
     }
 
     @Test("a null size under a folder leaves the folder's size null, never 0")

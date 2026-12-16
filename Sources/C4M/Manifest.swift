@@ -407,23 +407,6 @@ public struct Manifest: Sendable, Codable {
         }
     }
 
-    /// Derive the size of each folder at `indices` from what is under it,
-    /// deepest first, for ManifestBuilder.build(): a folder with children
-    /// gets calculateDirectorySize (null when a child's size is null); a
-    /// folder with none is empty (0) unless its C4 ID names another listing,
-    /// when it stays null.
-    mutating func deriveFolderSizes(at indices: [Int]) {
-        for i in indices.sorted(by: >) {
-            let kids = directChildren(of: i)
-            if kids.isEmpty {
-                if entries[i].c4id == nil || entries[i].c4id == Manifest.emptyListingID { entries[i].size = 0 }
-                continue
-            }
-            entries[i].size = calculateDirectorySize(kids)
-        }
-        invalidateIndex()
-    }
-
     private func directChildren(of parentIndex: Int) -> [Int] {
         let parentDepth = entries[parentIndex].depth
         var result: [Int] = []
