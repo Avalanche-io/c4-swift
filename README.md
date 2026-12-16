@@ -129,9 +129,9 @@ try manifest.validate()  // throws on duplicate paths, traversal attacks, etc.;
 
 // Query
 let readme = try manifest.getEntry(path: "src/README.md")
-let byName = manifest.getByName("README.md")
+let byName = try manifest.getByName("README.md")
 let topLevel = try manifest.root
-let atDepth2 = manifest.entriesAtDepth(2)
+let atDepth2 = try manifest.entriesAtDepth(2)
 let names = try manifest.pathList      // entry names (not full paths), sorted
 ```
 
@@ -256,7 +256,7 @@ The merge follows the Go reference's `c4m.Merge`. Unchanged entries pass through
 
 C4m files can contain version histories as patch chains. Each patch section is separated by a bare C4 ID checkpoint that must match the accumulated state.
 
-A c4m that opens with a bare C4 ID is a message fragment: a patch over the base that line names, and it describes no tree by itself. It must be made whole (its base chain constructed) before it is applied or read as a tree. This library has no store to read a base from, so it reads, writes and carries a fragment as it is (`unmarshal` keeps the base line as `base`, `marshal` writes it back first), and every function that reads entries as a tree (`computeC4ID`, `canonical()`, `pathList`, `root`, `getEntry(path:)`, `children(of:)`, `diff`, `union`, `intersect`, `subtract`, `merge`, `applyPatch`, `detectSequences`) refuses one with `C4MError.unresolvedBase`, naming the base. `applyPatch(base:patch:)` applies a fragment to the state its first line names, and refuses any other with `C4MError.patchIDMismatch`, naming both C4 IDs.
+A c4m that opens with a bare C4 ID is a message fragment: a patch over the base that line names, and it describes no tree by itself. It must be made whole (its base chain constructed) before it is applied or read as a tree. This library has no store to read a base from, so it reads, writes and carries a fragment as it is (`unmarshal` keeps the base line as `base`, `marshal` writes it back first), and every function that reads entries as a tree (`computeC4ID`, `canonical()`, `pathList`, `root`, `getEntry(path:)`, `getByName`, `entryPath`, `entriesAtDepth`, `children(of:)`, `parent(of:)`, `siblings(of:)`, `ancestors(of:)`, `descendants(of:)`, `diff`, `union`, `intersect`, `subtract`, `merge`, `applyPatch`, `detectSequences`) refuses one with `C4MError.unresolvedBase`, naming the base. `applyPatch(base:patch:)` applies a fragment to the state its first line names, and refuses any other with `C4MError.patchIDMismatch`, naming both C4 IDs.
 
 ```swift
 // Parse a c4m file with embedded patches (decoded automatically)
@@ -332,26 +332,26 @@ Navigate the manifest's hierarchical structure.
 ```swift
 let manifest = try Manifest.unmarshal(text)
 
-if let srcDir = manifest.getByName("src/") {
+if let srcDir = try manifest.getByName("src/") {
     // Direct children
     let files = try manifest.children(of: srcDir)
 
     // Parent directory
-    let parent = manifest.parent(of: srcDir)
+    let parent = try manifest.parent(of: srcDir)
 
     // Sibling entries (same level, same parent)
-    let siblings = manifest.siblings(of: srcDir)
+    let siblings = try manifest.siblings(of: srcDir)
 
     // All ancestors from immediate parent to root
-    let ancestors = manifest.ancestors(of: someDeepEntry)
+    let ancestors = try manifest.ancestors(of: someDeepEntry)
 
     // All entries nested under a directory (recursive)
-    let allFiles = manifest.descendants(of: srcDir)
+    let allFiles = try manifest.descendants(of: srcDir)
 }
 
 // Entries at a specific depth
-let topLevel = manifest.entriesAtDepth(0)
-let nested = manifest.entriesAtDepth(2)
+let topLevel = try manifest.entriesAtDepth(0)
+let nested = try manifest.entriesAtDepth(2)
 ```
 
 ### Flow Links and Hard Links

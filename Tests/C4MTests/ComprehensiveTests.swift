@@ -240,7 +240,7 @@ struct ComprehensiveTests {
         let input = "drwxr-xr-x 2024-01-01T00:00:00Z 0 src/ -\n  -rw-r--r-- 2024-01-01T00:00:00Z 100 main.swift -"
         let m = try Manifest.unmarshal(input)
         let file = m.entries.first { $0.name == "main.swift" }!
-        let p = m.parent(of: file)
+        let p = try m.parent(of: file)
         #expect(p != nil)
         #expect(p!.name == "src/")
     }
@@ -249,7 +249,7 @@ struct ComprehensiveTests {
     func parentOfRoot() throws {
         let input = "-rw-r--r-- 2024-01-01T00:00:00Z 100 file.txt -"
         let m = try Manifest.unmarshal(input)
-        let p = m.parent(of: m.entries[0])
+        let p = try m.parent(of: m.entries[0])
         #expect(p == nil)
     }
 
@@ -258,7 +258,7 @@ struct ComprehensiveTests {
         let input = "drwxr-xr-x 2024-01-01T00:00:00Z 0 src/ -\n  -rw-r--r-- 2024-01-01T00:00:00Z 100 a.swift -\n  -rw-r--r-- 2024-01-01T00:00:00Z 200 b.swift -\n  -rw-r--r-- 2024-01-01T00:00:00Z 300 c.swift -"
         let m = try Manifest.unmarshal(input)
         let b = m.entries.first { $0.name == "b.swift" }!
-        let sibs = m.siblings(of: b)
+        let sibs = try m.siblings(of: b)
         #expect(sibs.count == 2)
         let sibNames = Set(sibs.map(\.name))
         #expect(sibNames.contains("a.swift"))
@@ -270,7 +270,7 @@ struct ComprehensiveTests {
         let input = "drwxr-xr-x 2024-01-01T00:00:00Z 0 a/ -\n  drwxr-xr-x 2024-01-01T00:00:00Z 0 b/ -\n    -rw-r--r-- 2024-01-01T00:00:00Z 100 deep.txt -"
         let m = try Manifest.unmarshal(input)
         let deep = m.entries.first { $0.name == "deep.txt" }!
-        let anc = m.ancestors(of: deep)
+        let anc = try m.ancestors(of: deep)
         #expect(anc.count == 2)
         #expect(anc[0].name == "b/")
         #expect(anc[1].name == "a/")
@@ -281,7 +281,7 @@ struct ComprehensiveTests {
         let input = "drwxr-xr-x 2024-01-01T00:00:00Z 0 src/ -\n  -rw-r--r-- 2024-01-01T00:00:00Z 100 main.swift -"
         let m = try Manifest.unmarshal(input)
         let file = m.entries.first { $0.name == "main.swift" }!
-        let path = m.entryPath(file)
+        let path = try m.entryPath(file)
         #expect(path == "src/main.swift")
     }
 

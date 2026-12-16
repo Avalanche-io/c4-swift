@@ -57,22 +57,25 @@ public struct Manifest: Sendable, Codable {
         return idx.byPath[ByteKey(path)]
     }
 
-    /// Look up an entry by bare name.
-    public func getByName(_ name: String) -> Entry? {
+    /// Look up an entry by bare name. Throws `C4MError.unresolvedBase` for a message fragment.
+    public func getByName(_ name: String) throws -> Entry? {
+        try requireWhole("getByName")
         let idx = ensureIndex()
         return idx.byName[ByteKey(name)]
     }
 
-    /// Return the full path of an entry.
-    public func entryPath(_ entry: Entry) -> String? {
+    /// Return the full path of an entry. Throws `C4MError.unresolvedBase` for a message fragment.
+    public func entryPath(_ entry: Entry) throws -> String? {
+        try requireWhole("entryPath")
         let idx = ensureIndex()
         guard let i = idx.entryIndex[entry.indexKey] else { return nil }
         return idx.pathOf[entries[i].indexKeyAt(i)]
     }
 
-    /// Return entries at a given depth.
-    public func entriesAtDepth(_ depth: Int) -> [Entry] {
-        entries.filter { $0.depth == depth }
+    /// Return entries at a given depth. Throws `C4MError.unresolvedBase` for a message fragment.
+    public func entriesAtDepth(_ depth: Int) throws -> [Entry] {
+        try requireWhole("entriesAtDepth")
+        return entries.filter { $0.depth == depth }
     }
 
     /// Return top-level (depth 0) entries. Throws `C4MError.unresolvedBase`
@@ -80,7 +83,7 @@ public struct Manifest: Sendable, Codable {
     public var root: [Entry] {
         get throws {
             try requireWhole("root")
-            return entriesAtDepth(0)
+            return entries.filter { $0.depth == 0 }
         }
     }
 
@@ -97,8 +100,9 @@ public struct Manifest: Sendable, Codable {
         return childIndices.map { entries[$0] }
     }
 
-    /// Return the parent directory of an entry.
-    public func parent(of entry: Entry) -> Entry? {
+    /// Return the parent directory of an entry. Throws `C4MError.unresolvedBase` for a message fragment.
+    public func parent(of entry: Entry) throws -> Entry? {
+        try requireWhole("parent(of:)")
         if entry.depth == 0 { return nil }
         let idx = ensureIndex()
         guard let entryIdx = idx.entryIndex[entry.indexKey] else { return nil }
@@ -107,7 +111,9 @@ public struct Manifest: Sendable, Codable {
     }
 
     /// Return siblings (entries at the same depth with the same parent).
-    public func siblings(of entry: Entry) -> [Entry] {
+    /// Throws `C4MError.unresolvedBase` for a message fragment.
+    public func siblings(of entry: Entry) throws -> [Entry] {
+        try requireWhole("siblings(of:)")
         let idx = ensureIndex()
         guard let entryIdx = idx.entryIndex[entry.indexKey] else { return [] }
         let parentIdx = idx.parent[entryIdx]
@@ -132,8 +138,9 @@ public struct Manifest: Sendable, Codable {
         return siblings
     }
 
-    /// Return all ancestors from immediate parent to root.
-    public func ancestors(of entry: Entry) -> [Entry] {
+    /// Return all ancestors from immediate parent to root. Throws `C4MError.unresolvedBase` for a message fragment.
+    public func ancestors(of entry: Entry) throws -> [Entry] {
+        try requireWhole("ancestors(of:)")
         if entry.depth == 0 { return [] }
         let idx = ensureIndex()
         var result: [Entry] = []
@@ -145,8 +152,9 @@ public struct Manifest: Sendable, Codable {
         return result
     }
 
-    /// Return all entries nested under this entry.
-    public func descendants(of entry: Entry) -> [Entry] {
+    /// Return all entries nested under this entry. Throws `C4MError.unresolvedBase` for a message fragment.
+    public func descendants(of entry: Entry) throws -> [Entry] {
+        try requireWhole("descendants(of:)")
         if !entry.isDir { return [] }
         let idx = ensureIndex()
         guard let entryIdx = idx.entryIndex[entry.indexKey] else { return [] }

@@ -69,6 +69,13 @@ struct FragmentTests {
         try Self.expectRefused("root") { _ = try f.root }
         try Self.expectRefused("getEntry") { _ = try f.getEntry(path: "a.txt") }
         try Self.expectRefused("children") { _ = try f.children(of: f.entries[0]) }
+        try Self.expectRefused("getByName") { _ = try f.getByName("a.txt") }
+        try Self.expectRefused("entryPath") { _ = try f.entryPath(f.entries[0]) }
+        try Self.expectRefused("entriesAtDepth") { _ = try f.entriesAtDepth(0) }
+        try Self.expectRefused("parent") { _ = try f.parent(of: f.entries[0]) }
+        try Self.expectRefused("siblings") { _ = try f.siblings(of: f.entries[0]) }
+        try Self.expectRefused("ancestors") { _ = try f.ancestors(of: f.entries[0]) }
+        try Self.expectRefused("descendants") { _ = try f.descendants(of: f.entries[0]) }
     }
 
     @Test("the same functions give their results for whole c4m files, as before")
@@ -91,6 +98,13 @@ struct FragmentTests {
         #expect(try chain.root.count == 2)
         #expect(try chain.getEntry(path: "a.txt") != nil)
         #expect(try chain.children(of: chain.entries[0]).isEmpty)
+        let a = try #require(try chain.getByName("a.txt"))
+        #expect(try chain.entryPath(a) == "a.txt")
+        #expect(try chain.entriesAtDepth(0).count == 2)
+        #expect(try chain.parent(of: a) == nil)
+        #expect(try chain.siblings(of: a).map(\.name) == ["in.txt"])
+        #expect(try chain.ancestors(of: a).isEmpty)
+        #expect(try chain.descendants(of: a).isEmpty)
     }
 
     @Test("a fragment applies onto the state it names, giving the resolved tree")

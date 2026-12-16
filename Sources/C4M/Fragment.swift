@@ -9,8 +9,9 @@ import Foundation
 ///
 /// This port has no store to read a base from, so every function that reads
 /// a manifest's entries as a tree (computeC4ID, canonical(), pathList,
-/// root, getEntry(path:), children(of:), diff, union, intersect, subtract,
-/// merge, applyPatch, detectSequences) refuses a fragment with
+/// root, getEntry(path:), getByName, entryPath, entriesAtDepth, children(of:),
+/// parent(of:), siblings(of:), ancestors(of:), descendants(of:), diff, union,
+/// intersect, subtract, merge, applyPatch, detectSequences) refuses a fragment with
 /// `C4MError.unresolvedBase`, naming its base, through the one check below.
 /// Reading, writing and carrying a fragment as it is (unmarshal, marshal,
 /// the encoder, Codable, the `base` property) are not reading it as a tree,

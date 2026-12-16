@@ -289,4 +289,38 @@ struct DecoderTests {
             try Manifest.unmarshal("-rw-r--r-- 2024-01-01T00:00:00Z 100 file.txt -\r\n")
         }
     }
+
+    /// A CRLF copy of a c4m, a whole one and a fragment, built here so the
+    /// test is the same on every platform: refused as core refuses it,
+    /// "line N: CR (0x0D) not allowed — c4m requires LF-only line endings",
+    /// naming the first line that holds a CR, read as text or as bytes.
+    @Test("a CRLF c4m, whole or a fragment, is refused naming the line, as core refuses it")
+    func crlfRefusedNamingLine() throws {
+        let whole = """
+        -rw-r--r-- 2026-01-02T09:04:00Z 1 one.txt c42ZSsinWuCTCSqcTTmHSrf28yQhuW9hF95Vi8kNXtJcW4PDeBvRoNdygT3YQTmSGvzFiEBsAqqTWYGehMX5dx1FvZ
+        -rw-r--r-- 2026-01-02T09:04:00Z 1 two.txt c42J2Htcb9fK4NRfP9JuZ3Qjrrf53kbi9rXXnswKMFAqo7mYdZMva1am9HfKREgyaYUYxa2Xrk7dcUU71bgLrFiPDV
+
+        """
+        let fragment = try Manifest.unmarshal(whole).computeC4ID().string + "\n" + """
+        -rw-r--r-- 2026-01-02T09:04:00Z 1 new.txt c43uf3jS3VszdicjDJA3pQUnt2vMk4W5avYquV42FDjVQa4Aif9qm7BZBELr6z52BkeM1AuW7PaHZSZmSPEJYxGkxU
+
+        """
+        for lf in [whole, fragment] {
+            let crlf = lf.replacingOccurrences(of: "\n", with: "\r\n")
+            // A CR on the second line only: the refusal names line 2.
+            var lines = lf.components(separatedBy: "\n")
+            lines[1] += "\r"
+            let second = lines.joined(separator: "\n")
+            for (text, line) in [(crlf, 1), (second, 2)] {
+                for read in [{ try Manifest.unmarshal(text) }, { try Manifest.unmarshal(Data(text.utf8)) }] {
+                    do {
+                        let m = try read()
+                        Issue.record("a c4m holding CR was read: \(m.entries.count) entries")
+                    } catch {
+                        #expect("\(error)" == "c4m: line \(line): CR (0x0D) not allowed — c4m requires LF-only line endings")
+                    }
+                }
+            }
+        }
+    }
 }
