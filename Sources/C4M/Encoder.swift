@@ -1,7 +1,7 @@
 import Foundation
 
 /// Writes manifests to the C4M text format.
-/// Output is entry-only: no header, no directives.
+/// Output is entries only (no header, no directives), after the base line of a fragment.
 public struct Encoder: Sendable {
 
     /// Enable pretty-printing (aligned columns, comma sizes, local timestamps).
@@ -16,7 +16,7 @@ public struct Encoder: Sendable {
     }
 
     /// Encode a manifest to its C4M text representation.
-    /// Entry-only: no header, no directives.
+    /// Entries only, no header and no directives; a fragment opens with its base line.
     public func encode(_ manifest: Manifest) -> String {
         var m = manifest
         m.sortEntries()
@@ -32,6 +32,15 @@ public struct Encoder: Sendable {
         }
 
         var buf = ""
+
+        // A fragment's first line is the bare C4 ID of the base it is a
+        // patch over. Through 1.0.27 the encoder dropped it, so a fragment
+        // written back out read as a whole c4m holding only the patch's
+        // lines.
+        if let base = m.base {
+            buf += base.string
+            buf += "\n"
+        }
 
         // Write entries
         for entry in m.entries {
