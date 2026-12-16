@@ -62,7 +62,7 @@ struct NameRuleVectorTests {
         nested.addEntry(Entry(mode: FileMode(rawValue: 0o644), timestamp: Self.ts, size: 6, name: "../real.txt", c4id: hello, depth: 1))
         for m in [flat, nested] {
             #expect(try m.computeC4ID().isNil)
-            #expect(m.canonical() == "")
+            #expect(try m.canonical() == "")
         }
         var ok = Manifest()
         ok.addEntry(Entry(mode: FileMode(rawValue: 0o644), timestamp: Self.ts, size: 6, name: "real.txt", c4id: hello))

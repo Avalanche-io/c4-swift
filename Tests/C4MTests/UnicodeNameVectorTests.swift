@@ -119,7 +119,7 @@ struct SetOperationPathTests {
         #expect(d.added.entries.map { Array($0.name.utf8) } == [Array(nfd.utf8)])
         #expect(try union(only, both).entries.count == 2)
         #expect(try subtract(only, from: both).entries.map { Array($0.name.utf8) } == [Array(nfd.utf8)])
-        #expect(both.getEntry(path: nfd)?.c4id == C4ID.identify(string: "two"))
-        #expect(both.getEntry(path: nfc)?.c4id == C4ID.identify(string: "one"))
+        #expect(try both.getEntry(path: nfd)?.c4id == C4ID.identify(string: "two"))
+        #expect(try both.getEntry(path: nfc)?.c4id == C4ID.identify(string: "one"))
     }
 }

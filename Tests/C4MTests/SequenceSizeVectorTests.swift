@@ -24,9 +24,9 @@ struct SequenceSizeVectorTests {
     }
 
     /// The manifest of the direct children of the directory at index i.
-    private static func listing(_ m: Manifest, _ i: Int) -> Manifest {
+    private static func listing(_ m: Manifest, _ i: Int) throws -> Manifest {
         var out = Manifest()
-        for c in m.children(of: m.entries[i]) { out.addEntry(c) }
+        for c in try m.children(of: m.entries[i]) { out.addEntry(c) }
         return out
     }
 
@@ -35,7 +35,7 @@ struct SequenceSizeVectorTests {
     private static func derive(_ m: Manifest) throws -> Manifest {
         var m = m
         let i = try #require(m.entries.firstIndex { $0.name == "sub/" })
-        let listing = listing(m, i)
+        let listing = try listing(m, i)
         m.entries[i].size = -1
         m.entries[i].c4id = try listing.computeC4ID()
         m.canonicalize()

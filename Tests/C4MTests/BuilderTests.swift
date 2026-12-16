@@ -120,7 +120,7 @@ struct BuilderTests {
                 .addFile("s.txt", timestamp: Self.t, size: 1, c4id: Self.id("c41tAS4tnm2db6KMW39oBi6wCcKHVGKwe5PenHsAcLwPNhhTtrgEnNhGALqYp5u1cLVxtcnMyvevt9woZGscdDQx9E"))
             .end()
             .build()
-        #expect(m.getEntry(path: "sub/")?.size == 266)
+        #expect(try m.getEntry(path: "sub/")?.size == 266)
         #expect(m.marshal() == Self.bText)
         #expect(try m.computeC4ID() == (try Manifest.unmarshal(Self.bText).computeC4ID()))
     }
@@ -142,12 +142,12 @@ struct BuilderTests {
         let a = try #require(m.getEntry(path: "a/")?.size)
         #expect(b > 5)
         #expect(a > b)
-        #expect(b == same.getEntry(path: "a/b/")?.size)
-        #expect(a == same.getEntry(path: "a/")?.size)
+        #expect(try b == same.getEntry(path: "a/b/")?.size)
+        #expect(try a == same.getEntry(path: "a/")?.size)
     }
 
     @Test("a null size under a folder leaves the folder's size null, never 0")
-    func nullChildLeavesNull() {
+    func nullChildLeavesNull() throws {
         let m = ManifestBuilder()
             .addDir("a")
                 .addFile("known.txt", size: 5)
@@ -159,13 +159,13 @@ struct BuilderTests {
                 .endDir()
             .end()
             .build()
-        #expect(m.getEntry(path: "a/")?.size == -1)
-        #expect(m.getEntry(path: "b/c/")?.size == -1)
-        #expect(m.getEntry(path: "b/")?.size == -1)
+        #expect(try m.getEntry(path: "a/")?.size == -1)
+        #expect(try m.getEntry(path: "b/c/")?.size == -1)
+        #expect(try m.getEntry(path: "b/")?.size == -1)
     }
 
     @Test("an empty folder is 0; one carried by reference stays null; a stated size is kept")
-    func emptyReferenceStated() {
+    func emptyReferenceStated() throws {
         let elsewhere = C4ID.identify(string: "a listing held elsewhere")
         let m = ManifestBuilder()
             .addDir("empty").end()
@@ -174,8 +174,8 @@ struct BuilderTests {
                 .addFile("f.txt", size: 5)
             .end()
             .build()
-        #expect(m.getEntry(path: "empty/")?.size == 0)
-        #expect(m.getEntry(path: "byref/")?.size == -1)
-        #expect(m.getEntry(path: "stated/")?.size == 42)
+        #expect(try m.getEntry(path: "empty/")?.size == 0)
+        #expect(try m.getEntry(path: "byref/")?.size == -1)
+        #expect(try m.getEntry(path: "stated/")?.size == 42)
     }
 }

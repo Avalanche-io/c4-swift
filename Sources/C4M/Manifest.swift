@@ -48,8 +48,11 @@ public struct Manifest: Sendable, Codable {
         invalidateIndex()
     }
 
-    /// Look up an entry by full path (O(1) after index build).
-    public func getEntry(path: String) -> Entry? {
+    /// Look up an entry by full path (O(1) after index build). Throws
+    /// `C4MError.unresolvedBase` for a message fragment, whose lines are a
+    /// patch, not a tree.
+    public func getEntry(path: String) throws -> Entry? {
+        try requireWhole("getEntry(path:)")
         let idx = ensureIndex()
         return idx.byPath[ByteKey(path)]
     }
@@ -72,13 +75,21 @@ public struct Manifest: Sendable, Codable {
         entries.filter { $0.depth == depth }
     }
 
-    /// Return top-level (depth 0) entries.
-    public var root: [Entry] { entriesAtDepth(0) }
+    /// Return top-level (depth 0) entries. Throws `C4MError.unresolvedBase`
+    /// for a message fragment.
+    public var root: [Entry] {
+        get throws {
+            try requireWhole("root")
+            return entriesAtDepth(0)
+        }
+    }
 
     // MARK: - Navigation
 
-    /// Return direct children of an entry.
-    public func children(of entry: Entry) -> [Entry] {
+    /// Return direct children of an entry. Throws `C4MError.unresolvedBase`
+    /// for a message fragment.
+    public func children(of entry: Entry) throws -> [Entry] {
+        try requireWhole("children(of:)")
         if !entry.isDir { return [] }
         let idx = ensureIndex()
         guard let entryIdx = idx.entryIndex[entry.indexKey] else { return [] }
@@ -169,7 +180,16 @@ public struct Manifest: Sendable, Codable {
     /// A manifest holding a name the format forbids, at any depth, has no
     /// canonical text: no conforming c4m spells it, and every decoder refuses
     /// such a line. It gives "", never text a reader would refuse, as in Go.
-    public func canonical() -> String {
+    ///
+    /// A message fragment has no canonical form of its own (its lines are a
+    /// patch over its base): it throws `C4MError.unresolvedBase`.
+    public func canonical() throws -> String {
+        try requireWhole("canonical()")
+        return canonicalText()
+    }
+
+    /// canonical() for the library's own manifests, which never hold a base.
+    func canonicalText() -> String {
         if entries.contains(where: { isPathName($0.name) }) { return "" }
         guard let minDepth = entries.map(\.depth).min() else { return "" }
 
@@ -210,7 +230,7 @@ public struct Manifest: Sendable, Codable {
         }
         var copy = self
         copy.canonicalize()
-        let text = copy.canonical()
+        let text = copy.canonicalText()
         return C4ID.identify(string: text)
     }
 
@@ -271,7 +291,13 @@ public struct Manifest: Sendable, Codable {
 
     /// The entries' names, sorted: each entry's bare name, not its full path
     /// (as Go's `PathList`), so a name used in two folders appears twice.
-    public var pathList: [String] { entries.map(\.name).sorted() }
+    /// Throws `C4MError.unresolvedBase` for a message fragment.
+    public var pathList: [String] {
+        get throws {
+            try requireWhole("pathList")
+            return entries.map(\.name).sorted()
+        }
+    }
 
     // MARK: - Hierarchical Sort
 

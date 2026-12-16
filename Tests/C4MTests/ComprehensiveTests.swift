@@ -228,7 +228,7 @@ struct ComprehensiveTests {
         let input = "drwxr-xr-x 2024-01-01T00:00:00Z 0 src/ -\n  -rw-r--r-- 2024-01-01T00:00:00Z 100 main.swift -\n  -rw-r--r-- 2024-01-01T00:00:00Z 200 utils.swift -"
         let m = try Manifest.unmarshal(input)
         let dir = m.entries.first { $0.name == "src/" }!
-        let kids = m.children(of: dir)
+        let kids = try m.children(of: dir)
         #expect(kids.count == 2)
         let kidNames = Set(kids.map(\.name))
         #expect(kidNames.contains("main.swift"))

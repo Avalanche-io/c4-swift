@@ -46,7 +46,7 @@ struct FragmentTests {
         }
     }
 
-    @Test("each tree-reading function refuses a fragment, in every argument position, naming its base")
+    @Test("each tree-reading function and reader refuses a fragment, in every argument position, naming its base")
     func entryPointsRefuse() throws {
         let f = try Self.fragment()
         let w = try Self.whole()
@@ -64,6 +64,11 @@ struct FragmentTests {
         try Self.expectRefused("merge") { _ = try merge(base: w, local: w, remote: f) }
         try Self.expectRefused("applyPatch") { _ = try applyPatch(base: f, patch: w) }
         try Self.expectRefused("detectSequences") { _ = try detectSequences(in: f) }
+        try Self.expectRefused("canonical()") { _ = try f.canonical() }
+        try Self.expectRefused("pathList") { _ = try f.pathList }
+        try Self.expectRefused("root") { _ = try f.root }
+        try Self.expectRefused("getEntry") { _ = try f.getEntry(path: "a.txt") }
+        try Self.expectRefused("children") { _ = try f.children(of: f.entries[0]) }
     }
 
     @Test("the same functions give their results for whole c4m files, as before")
@@ -81,6 +86,11 @@ struct FragmentTests {
         #expect(try subtract(w, from: chain).entries.map(\.name) == ["a.txt"])
         #expect(try merge(base: w, local: chain, remote: w).merged.entries.count == 2)
         #expect(try detectSequences(in: chain).entries.count == 2)
+        #expect(try chain.canonical().split(separator: "\n").count == 2)
+        #expect(try chain.pathList == ["a.txt", "in.txt"])
+        #expect(try chain.root.count == 2)
+        #expect(try chain.getEntry(path: "a.txt") != nil)
+        #expect(try chain.children(of: chain.entries[0]).isEmpty)
     }
 
     @Test("a fragment applies onto the state it names, giving the resolved tree")

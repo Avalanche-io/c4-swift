@@ -8,12 +8,15 @@ import Foundation
 /// It is a message fragment."
 ///
 /// This port has no store to read a base from, so every function that reads
-/// a manifest's entries as a tree (computeC4ID, diff, union, intersect,
-/// subtract, merge, applyPatch, detectSequences) refuses a fragment with
+/// a manifest's entries as a tree (computeC4ID, canonical(), pathList,
+/// root, getEntry(path:), children(of:), diff, union, intersect, subtract,
+/// merge, applyPatch, detectSequences) refuses a fragment with
 /// `C4MError.unresolvedBase`, naming its base, through the one check below.
 /// Reading, writing and carrying a fragment as it is (unmarshal, marshal,
 /// the encoder, Codable, the `base` property) are not reading it as a tree,
-/// and `validate` checks its lines and says it is a fragment.
+/// and `validate` checks its lines and says it is a fragment. canonicalize,
+/// sortEntries and ManifestBuilder(manifest:) work on the lines and keep the
+/// base.
 extension Manifest {
     /// Throws `C4MError.unresolvedBase` when the manifest is a fragment (its
     /// base is set and unresolved), naming the base and the operation;
