@@ -49,7 +49,7 @@ public struct C4ID: Sendable, Hashable, Codable, CustomStringConvertible {
     /// base58 digits (left-padded with "1") naming a number below 2^512;
     /// anything else is refused, never truncated or wrapped. The checks are
     /// made in this order, and the first that fails is the one named.
-    public enum ParseError: Error, Equatable, Sendable, CustomStringConvertible {
+    enum ParseError: Error, Equatable, Sendable, CustomStringConvertible {
         /// The text is not 90 bytes long (its length in bytes).
         case length(Int)
         /// The first two bytes are not exactly "c4".
@@ -61,7 +61,7 @@ public struct C4ID: Sendable, Hashable, Codable, CustomStringConvertible {
         /// digest is.
         case range
 
-        public var description: String {
+        var description: String {
             switch self {
             case .length(let n): return "c4: not a C4 ID: it is \(n) bytes long, and a C4 ID is 90"
             case .prefix: return "c4: not a C4 ID: it does not start with \"c4\""
@@ -72,7 +72,7 @@ public struct C4ID: Sendable, Hashable, Codable, CustomStringConvertible {
     }
 
     /// Parse C4 ID text, throwing `ParseError` naming why it is not one.
-    public static func parse(_ string: String) throws -> C4ID {
+    static func parse(_ string: String) throws -> C4ID {
         try parse(utf8: Array(string.utf8))
     }
 
@@ -80,7 +80,7 @@ public struct C4ID: Sendable, Hashable, Codable, CustomStringConvertible {
     /// is not one. Every route by which this library reads C4 ID text (the
     /// initialiser, the c4m decoder's ID fields, bare lines and inline ID
     /// lists, and Codable) comes here.
-    public static func parse(utf8 bytes: [UInt8]) throws -> C4ID {
+    static func parse(utf8 bytes: [UInt8]) throws -> C4ID {
         let digest = try decode(bytes)
         return C4ID(digest: digest, string: String(decoding: bytes, as: UTF8.self))
     }
