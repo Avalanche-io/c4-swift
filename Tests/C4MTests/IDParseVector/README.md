@@ -1,8 +1,9 @@
 # The shared C4 ID parse vector (1.0.28)
 
-`cases.tsv` is a byte-for-byte copy of the suite's shared vector, made by
-`gen.py` in the release audit (`AUDIT/runs/id-parse-vector/`). Never edit it
-here; regenerate it there and copy it again.
+`cases.tsv` is made by `gen.py` beside it (`python3 gen.py cases.tsv`); the
+same file, byte for byte, is in core and every port of the suite (SHA-256
+`fb6785104a60d1e860ca5e9945c662fa945dac3bdf4036dd0f5b0cb84c08517a`). Never
+edit it by hand.
 
 The rule it carries, the maintainer's of 2026-12-16: a C4 ID is exactly 90
 bytes, `c4` then 88 base58 digits (left-padded with `1`) naming a number
