@@ -51,7 +51,7 @@ struct C4IDTests {
         #expect(C4ID("c4" + String(repeating: "0", count: 88)) == nil) // 0 is not in base58
     }
 
-    /// S103: the two forms the Go reference refuses too. Text whose first two
+    /// Two forms a strict parser refuses. Text whose first two
     /// characters aren't "c4", and 88 base58 digits worth 2^512 or more (no
     /// 64-byte digest is), are not C4 IDs. The largest digest, 2^512 - 1,
     /// still parses and spells itself back.
