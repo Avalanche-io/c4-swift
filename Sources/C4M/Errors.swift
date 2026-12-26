@@ -18,6 +18,11 @@ public enum C4MError: Error, Sendable, CustomStringConvertible {
     /// ID) and it holds only a patch over that base, so it describes no tree
     /// until the base is resolved. `operation` is what needed a whole c4m.
     /// Since 1.0.28.
+    ///
+    /// Also thrown where the answer depends on what a folder given as one
+    /// line holds (its C4 ID, with nothing listed under it): the C4 ID is
+    /// then the folder's, and `operation` ends with its full path, as in
+    /// "merge: the folder shots/s010/".
     case unresolvedBase(C4ID, operation: String)
 
     public var description: String {
@@ -30,9 +35,21 @@ public enum C4MError: Error, Sendable, CustomStringConvertible {
             return "c4m: patch ID does not match prior content: it names \(names.string); the sections before it make \(makes.string)"
         case .emptyPatch: return "c4m: empty patch section"
         case .invalidFlowTarget(let t): return "c4m: invalid flow target: \(t)"
+        case .unresolvedBase(let id, let operation) where operation.contains(C4MError.folderMark):
+            return "c4m: unresolved external base \(id.string): \(operation) is given as one line, "
+                + "with nothing listed under it, and what it holds is needed; describe it in full (c4 cat -r)"
         case .unresolvedBase(let base, let operation):
             return "c4m: unresolved external base \(base.string): \(operation) needs a whole c4m, "
                 + "and this one is a fragment, a patch over that base; resolve the base first"
         }
+    }
+
+    /// What sets a refused folder's path off from the operation's name.
+    private static let folderMark = ": the folder "
+
+    /// The refusal of an operation whose answer depends on what the folder at
+    /// `path` holds, where an input gives it as one line, by this C4 ID.
+    static func unseenFolder(_ path: String, _ id: C4ID, _ operation: String) -> C4MError {
+        .unresolvedBase(id, operation: operation + folderMark + path)
     }
 }

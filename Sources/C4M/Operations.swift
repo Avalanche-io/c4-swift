@@ -20,6 +20,13 @@ public struct DiffResult: Sendable {
 }
 
 /// Compare two manifests and return adds, removes, modifications, and identical entries.
+///
+/// A folder either side gives as one line (its C4 ID, nothing listed under
+/// it) is the same folder where both have it by one C4 ID: nothing inside it
+/// is compared or reported. By two C4 IDs, what it holds is needed, and diff
+/// throws `C4MError.unresolvedBase`, naming it. Through 1.0.28 it was taken
+/// for an empty folder, and every file the other side listed there was
+/// reported added or removed.
 public func diff(lhs: Manifest, rhs: Manifest) throws -> DiffResult {
     try lhs.requireWhole("diff(lhs:rhs:)")
     try rhs.requireWhole("diff(lhs:rhs:)")
@@ -35,8 +42,13 @@ public func diff(lhs: Manifest, rhs: Manifest) throws -> DiffResult {
     // (whose equality makes the NFC and NFD spellings one name). Through
     // 1.0.25 this keyed by bare name, so a change to a/x.txt beside b/x.txt
     // was reported as "x.txt same".
-    let aMap = entryPaths(lhs.entries)
-    let bMap = entryPaths(rhs.entries)
+    let a = Input(lhs), b = Input(rhs)
+    let whole = a.oneLine.union(b.oneLine).filter { a.entries[$0] != nil && b.entries[$0] != nil }
+    for p in whole.sorted() where a.id(p) != b.id(p) {
+        throw C4MError.unseenFolder(p.string, (a.oneLine.contains(p) ? a.id(p) : b.id(p))!, "diff(lhs:rhs:)")
+    }
+    let aMap = whole.isEmpty ? a.entries : a.entries.filter { !$0.key.isUnder(whole) }
+    let bMap = whole.isEmpty ? b.entries : b.entries.filter { !$0.key.isUnder(whole) }
 
     for (name, entryA) in aMap {
         if let entryB = bMap[name] {
@@ -73,31 +85,77 @@ public func diff(lhs: Manifest, rhs: Manifest) throws -> DiffResult {
 
 /// Combine multiple manifests, keeping the latest version of each path.
 /// Paths are full paths compared as bytes, as in diff.
+///
+/// Every folder of the result states the size and C4 ID of what the result
+/// holds. One whose C4 ID equals the same folder's in an input is unchanged
+/// and keeps that input's time; any other takes the time of the call.
+/// Through 1.0.28 a folder kept the last input's line, whatever it held.
+///
+/// A folder an input gives as one line (its C4 ID, nothing listed under it)
+/// is listed from another input that lists it by that C4 ID. One no input
+/// lists is carried as it stands where only one input has it, or all that
+/// have it have it by one C4 ID. Otherwise what it holds is needed, and union
+/// throws `C4MError.unresolvedBase`, naming it. Through 1.0.28 its files were
+/// left out, silently.
 public func union(_ manifests: Manifest...) throws -> Manifest {
-    for m in manifests { try m.requireWhole("union") }
-    var seen: [ByteKey: Entry] = [:]
-    for m in manifests {
-        for (path, entry) in entryPaths(m.entries) {
-            seen[path] = entry
-        }
-    }
-    return manifestFromPaths(seen, lists: manifests.map(\.rangeData))
+    try union(manifests, now: Date())
 }
 
-/// Return only entries whose paths exist in all manifests.
-/// Paths are full paths compared as bytes, as in diff.
-public func intersect(_ manifests: Manifest...) throws -> Manifest {
-    for m in manifests { try m.requireWhole("intersect") }
-    guard let first = manifests.first else { return Manifest() }
+/// union at a given time of the call (tests give it).
+func union(_ manifests: [Manifest], now: Date) throws -> Manifest {
+    for m in manifests { try m.requireWhole("union") }
+    let inputs = shareListings(manifests).map { Input($0) }
+    try requireSeen(inputs, "union", inAll: false)
+    var seen: [ByteKey: Entry] = [:]
+    for input in inputs {
+        seen.merge(input.entries) { _, later in later }
+    }
+    var result = manifestFromPaths(seen, lists: manifests.map(\.rangeData))
+    stateFolders(&result, inputs, now: now)
+    return result
+}
 
-    var common = entryPaths(first.entries)
-    for m in manifests.dropFirst() {
-        let current = entryPaths(m.entries)
-        for key in common.keys where current[key] == nil {
-            common.removeValue(forKey: key)
+/// Return only entries whose paths exist in all manifests, each the first
+/// manifest's. Paths are full paths compared as bytes, as in diff.
+///
+/// Every folder of the result states the size and C4 ID of what the result
+/// holds, and one left with nothing is an empty folder. One whose C4 ID
+/// equals the same folder's in an input is unchanged and keeps that input's
+/// time; any other takes the time of the call. Through 1.0.28 a folder kept
+/// the first input's line, so one left with nothing read as that input's
+/// whole folder. A folder an input has with a null C4 ID and nothing listed
+/// under it is one whose contents were never stated, and keeps that line.
+///
+/// A folder an input gives as one line (its C4 ID, nothing listed under it)
+/// is listed from another input that lists it by that C4 ID. One every input
+/// has, and none lists, is carried as it stands where all have it by one C4
+/// ID. Otherwise what it holds is needed, and intersect throws
+/// `C4MError.unresolvedBase`, naming it. Through 1.0.28 it was taken for an
+/// empty folder.
+public func intersect(_ manifests: Manifest...) throws -> Manifest {
+    try intersect(manifests, now: Date())
+}
+
+/// intersect at a given time of the call (tests give it).
+func intersect(_ manifests: [Manifest], now: Date) throws -> Manifest {
+    for m in manifests { try m.requireWhole("intersect") }
+    let inputs = shareListings(manifests).map { Input($0) }
+    guard let first = inputs.first else { return Manifest() }
+    try requireSeen(inputs, "intersect", inAll: true)
+
+    var common = first.entries
+    var unstated = Set<ByteKey>()
+    for (p, entry) in first.entries {
+        if inputs.contains(where: { $0.entries[p] == nil }) {
+            common.removeValue(forKey: p)
+        } else if entry.isDir, let input = inputs.first(where: { $0.id(p) == nil && !$0.listed.contains(p) }) {
+            common[p] = input.entries[p]
+            unstated.insert(p)
         }
     }
-    return manifestFromPaths(common, lists: manifests.map(\.rangeData))
+    var result = manifestFromPaths(common, lists: manifests.map(\.rangeData))
+    stateFolders(&result, inputs, now: now, except: unstated)
+    return result
 }
 
 /// The c4m of the filesystem holding what remains of `base` once the
@@ -105,6 +163,14 @@ public func intersect(_ manifests: Manifest...) throws -> Manifest {
 /// folder above one (a folder named in `remove` stays while anything under
 /// it remains). Paths are full paths compared as bytes, as in diff. See
 /// `keepWithAncestors` for what it states.
+///
+/// A folder given as one line (its C4 ID, nothing listed under it) stands
+/// for all it holds. `base`'s is carried whole when `remove` doesn't have
+/// it. One both have by one C4 ID is removed with everything in it. By two
+/// C4 IDs, or when either lists only part of a folder the other gives as one
+/// line, what it holds is needed, and subtract throws
+/// `C4MError.unresolvedBase`, naming it. Through 1.0.28 `base`'s came out as
+/// an empty folder, and `remove`'s removed nothing inside it.
 ///
 /// Through 1.0.26 it placed each remaining entry by its own path and added
 /// no folder above it, so removing a folder's line while its children
@@ -118,8 +184,10 @@ public func subtract(_ remove: Manifest, from base: Manifest) throws -> Manifest
 func subtract(_ remove: Manifest, from base: Manifest, now: Date) throws -> Manifest {
     try remove.requireWhole("subtract")
     try base.requireWhole("subtract")
-    let removePaths = Set(entryPaths(remove.entries).keys)
-    return keepWithAncestors(base, now: now) { key, _ in !removePaths.contains(key) }
+    let shared = shareListings([base, remove])
+    let base = shared[0], taken = Input(shared[1])
+    try requireSeen([Input(base), taken], "subtract", inAll: true)
+    return keepWithAncestors(base, now: now) { key, _ in taken.entries[key] == nil }
 }
 
 /// The c4m of the filesystem holding exactly the entries of `base` that
@@ -129,9 +197,9 @@ func subtract(_ remove: Manifest, from base: Manifest, now: Date) throws -> Mani
 /// - a file, link or range keeps its line as stated, nulls included, and a
 ///   kept range its ID list;
 /// - a folder keeps its mode; its size and C4 ID are derived from what the
-///   result holds, never copied. Its C4 ID is that of its listing (no folder
-///   in the result is carried by reference), so a folder left with nothing
-///   is size 0 with the empty listing's C4 ID;
+///   result holds, never copied. Its C4 ID is that of its listing, so a
+///   folder left with nothing is size 0 with the empty listing's C4 ID. One
+///   base carries by reference is kept as base's line, whole;
 /// - a folder whose derived C4 ID equals base's for it is unchanged and
 ///   keeps its stated time, a null one included; any other takes `now`, in
 ///   whole seconds. No time is derived from contents.
@@ -157,7 +225,7 @@ func keepWithAncestors(_ base: Manifest, now: Date, keep: (ByteKey, Entry) -> Bo
     if present.isEmpty { return result }
     var dirs: [(index: Int, statedID: C4ID?)] = []
     for (i, e) in base.entries.enumerated() where present.contains(ByteKey(paths[i])) {
-        if e.isDir { dirs.append((result.entries.count, e.c4id)) }
+        if e.isDir && !carriedByRef(base.entries, i) { dirs.append((result.entries.count, e.c4id)) }
         result.addEntry(e)
     }
     deriveDirs(&result, dirs, now: now)
@@ -174,6 +242,10 @@ func keepWithAncestors(_ base: Manifest, now: Date, keep: (ByteKey, Entry) -> Bo
 /// keepWithAncestors, merge and detectSequences share, as the Go
 /// reference's deriveDirs.
 ///
+/// timeOf, given a changed folder's index and derived C4 ID, may give the
+/// time it takes in place of now: merge finds there the input it is
+/// unchanged from.
+///
 /// With now nil every folder keeps its stated time: folding a range makes
 /// a different listing of the same folder on disk, whose time is its own
 /// (the Go reference's c4 id -S scans it), so detectSequences passes nil.
@@ -183,6 +255,7 @@ func keepWithAncestors(_ base: Manifest, now: Date, keep: (ByteKey, Entry) -> Bo
 /// folder with nothing listed that keeps a C4 ID other than the empty
 /// listing's is carried by reference, so its size, if derived, is null.
 func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)], now: Date?,
+                timeOf: (Int, C4ID?) -> Date? = { _, _ in nil },
                 keep: [Int: (size: Bool, id: Bool)] = [:]) {
     let callTime = now.map { Date(timeIntervalSince1970: floor($0.timeIntervalSince1970)) }
     // Deepest first, so each listing is read with its children's final
@@ -216,7 +289,7 @@ func deriveDirs(_ result: inout Manifest, _ dirs: [(index: Int, statedID: C4ID?)
                 result.entries[i].size = scope.calculateDirectorySize(Array(1...kids.count))
             }
         }
-        if let t = callTime, id != d.statedID { result.entries[i].timestamp = t }
+        if let t = callTime, id != d.statedID { result.entries[i].timestamp = timeOf(i, id) ?? t }
     }
 }
 
@@ -304,8 +377,19 @@ public struct MergeResult: Sendable {
 /// result then names both, which no folder can hold, so resolve every
 /// conflict before using it. Every folder the merge changes has the size
 /// and C4 ID derived from what the result holds and the time of the merge
-/// (deriveDirs); a folder it doesn't change, and one carried by reference
-/// (no children listed), keep their lines.
+/// (deriveDirs). A folder whose derived C4 ID equals the same folder's in an
+/// input is unchanged and keeps that input's time, a null one included. One
+/// the merge leaves with nothing in it is an empty folder; through 1.0.28 it
+/// kept its line, and so read as the folder it had been.
+///
+/// A folder carried by reference (its line and C4 ID, nothing listed under
+/// it) is listed from another input that lists it by that C4 ID. One no
+/// input lists keeps its line where the answer doesn't depend on what it holds.
+/// Where it does, merge throws `C4MError.unresolvedBase`, naming the folder:
+/// this library reads no store. Give it descriptions that list the folder
+/// (c4 cat -r). Through 1.0.28 such a folder was taken for an empty one and
+/// its files were left out, and a folder unchanged from the remote side
+/// alone took the time of the merge.
 ///
 /// Through 1.0.26 merge kept only the newer of a file with two contents,
 /// reported no file-and-folder clash, took two files whose C4 IDs are null
@@ -318,9 +402,11 @@ public func merge(base: Manifest, local: Manifest, remote: Manifest) throws -> M
 /// merge at a given time of the merge (tests give it).
 func merge(base: Manifest, local: Manifest, remote: Manifest, now: Date) throws -> MergeResult {
     for m in [base, local, remote] { try m.requireWhole("merge") }
-    let baseMap = entryPaths(base.entries)
-    let localMap = entryPaths(local.entries)
-    let remoteMap = entryPaths(remote.entries)
+    let inputs = shareListings([base, local, remote]).map { Input($0) }
+    try requireSeenInMerge(base: inputs[0], local: inputs[1], remote: inputs[2])
+    let baseMap = inputs[0].entries
+    let localMap = inputs[1].entries
+    let remoteMap = inputs[2].entries
 
     // Collect all unique paths
     var allPaths = Set<ByteKey>()
@@ -383,16 +469,45 @@ func merge(base: Manifest, local: Manifest, remote: Manifest, now: Date) throws 
     ensureFolders(&merged)
 
     var result = manifestFromPaths(merged, lists: [local.rangeData, remote.rangeData, base.rangeData])
-    // Every folder with children listed is derived; one carried by
-    // reference keeps its line, as in the reference.
-    var dirs: [(index: Int, statedID: C4ID?)] = []
-    for (i, e) in result.entries.enumerated() where e.isDir {
-        if i + 1 < result.entries.count && result.entries[i + 1].depth > e.depth {
-            dirs.append((i, e.c4id))
-        }
-    }
-    deriveDirs(&result, dirs, now: now)
+    stateFolders(&result, [inputs[1], inputs[2], inputs[0]], now: now)
     return MergeResult(merged: result, conflicts: conflicts)
+}
+
+/// Throws when merging some folder needs what one carried by reference
+/// holds, naming the first such folder. As the reference's unseenInMerge.
+private func requireSeenInMerge(base: Input, local: Input, remote: Input) throws {
+    let folders = base.oneLine.union(local.oneLine).union(remote.oneLine)
+    for p in folders.sorted() where needsListing(p, base: base, local: local, remote: remote) {
+        let id = [base, local, remote].first { $0.oneLine.contains(p) }!.entries[p]!.c4id!
+        throw C4MError.unseenFolder(p.string, id, "merge")
+    }
+}
+
+/// Whether merging the folder at p needs the listing of one that is carried
+/// by reference. shareListings has run, so no input lists in full a folder
+/// that another carries by the same C4 ID. It does not where:
+/// - only one side has the folder and the base doesn't: its line is kept;
+/// - the base doesn't have it, and both sides have the same folder by C4 ID,
+///   which one of them lists: what it lists is the result;
+/// - every input that has it carries the same folder, by C4 ID: its line is
+///   kept, or it is gone where one side removed it;
+/// - the base and one side carry the same folder and the other side's is
+///   listed: that side's folder is the result, whole.
+///
+/// As the reference's needsListing.
+private func needsListing(_ p: ByteKey, base: Input, local: Input, remote: Input) -> Bool {
+    let having = [base, local, remote].filter { $0.entries[p] != nil }
+    if !having.contains(where: { $0.oneLine.contains(p) }) { return false }
+    if base.entries[p] == nil && having.count == 1 { return false }
+    if having.allSatisfy({ $0.oneLine.contains(p) }) { return !haveOneID(having, p) }
+    if base.entries[p] == nil {
+        return !haveOneID(having, p) || !(local.oneLine.contains(p) ? remote : local).listsInFull(p)
+    }
+    if having.count == 3 && base.oneLine.contains(p) {
+        if local.oneLine.contains(p) { return base.id(p) != local.id(p) }
+        if remote.oneLine.contains(p) { return base.id(p) != remote.id(p) }
+    }
+    return true
 }
 
 private func conflictName(_ p: String) -> String {
@@ -453,10 +568,19 @@ private func ensureFolders(_ merged: inout [ByteKey: Entry]) {
 /// Breadth-first discovery learns a directory's children before anything
 /// about the directory itself, so its line is necessarily restated
 /// unchanged. To remove a subtree, restate the directory alone.
+///
+/// A folder the base gives as one line (its C4 ID, nothing listed under it)
+/// can be removed or replaced whole. A patch that lists something under it
+/// applies to its listing, which is not here: that throws
+/// `C4MError.unresolvedBase`, naming the folder, and so does decoding a chain
+/// that holds one. Through 1.0.28 the result's folder held what the patch
+/// listed and nothing else. A patch that restates a folder the base lists by
+/// another C4 ID with nothing under it throws `C4MError.invalidEntry`: the
+/// base's children would sit under a line that doesn't name them.
 public func applyPatch(base: Manifest, patch: Manifest) throws -> Manifest {
     try requirePatchApplies(patch, to: base)
-    let baseMap = entryPaths(base.entries)
-    var resultMap = baseMap
+    let state = Input(base)
+    var resultMap = state.entries
 
     let patchMap = entryPaths(patch.entries)
 
@@ -469,6 +593,14 @@ public func applyPatch(base: Manifest, patch: Manifest) throws -> Manifest {
             parent = Array(parent[..<idx])
             deepened.insert(ByteKey(bytes: parent + [0x2F]))
         }
+    }
+    if let p = deepened.intersection(state.oneLine).min() {
+        throw C4MError.unseenFolder(p.string, state.id(p)!, "applyPatch(base:patch:)")
+    }
+    for p in patchMap.keys.sorted() where state.listed.contains(p) && !deepened.contains(p) {
+        guard let was = state.id(p), let now = patchMap[p]?.c4id, !now.isNil, now != was else { continue }
+        throw C4MError.invalidEntry(0, "\(p.string) is restated by the C4 ID \(now.string) with nothing listed under it, "
+            + "where the state lists the children of \(was.string); list the children that change")
     }
 
     for (path, patchEntry) in patchMap {
@@ -498,6 +630,158 @@ public func applyPatch(base: Manifest, patch: Manifest) throws -> Manifest {
     // The result carries the list of every range it holds, from the patch
     // or the base; a range the patch removed takes its list with it.
     return manifestFromPaths(resultMap, lists: [patch.rangeData, base.rangeData])
+}
+
+// MARK: - Folders Given as One Line
+
+/// Whether entries[i] is a folder carried by reference, given as one line: a
+/// C4 ID other than the empty listing's, and nothing listed under it. What
+/// it holds is not in the manifest. A folder with a null C4 ID is not one.
+private func carriedByRef(_ entries: [Entry], _ i: Int) -> Bool {
+    let e = entries[i]
+    guard e.isDir, let id = e.c4id, !id.isNil, id != Manifest.emptyListingID else { return false }
+    return i + 1 >= entries.count || entries[i + 1].depth <= e.depth
+}
+
+/// One manifest of an operation: its entries by full path, the folders it
+/// carries by reference, and the folders it lists something under.
+private struct Input {
+    var entries: [ByteKey: Entry] = [:]
+    var oneLine = Set<ByteKey>()
+    var listed = Set<ByteKey>()
+    private let manifest: Manifest
+    private var index: [ByteKey: Int] = [:] // where each listed folder is
+
+    init(_ m: Manifest) {
+        manifest = m
+        for (i, path) in fullPaths(m.entries).enumerated() {
+            entries[path] = m.entries[i]
+            if carriedByRef(m.entries, i) {
+                oneLine.insert(path)
+            } else if m.entries[i].isDir && !children(m.entries, i).isEmpty {
+                listed.insert(path)
+                index[path] = i
+            }
+        }
+    }
+
+    /// The C4 ID the entry at p states, nil for a null one or no entry.
+    func id(_ p: ByteKey) -> C4ID? { entries[p]?.c4id.flatMap { $0.isNil ? nil : $0 } }
+
+    /// Whether the input lists the folder at p, and what it lists there is
+    /// the listing its C4 ID names.
+    func listsInFull(_ p: ByteKey) -> Bool {
+        index[p].map { areListing(children(manifest.entries, $0), of: id(p)) } ?? false
+    }
+}
+
+/// What is listed directly under entries[i], a folder.
+private func children(_ entries: [Entry], _ i: Int) -> [Entry] {
+    let depth = entries[i].depth
+    return entries[(i + 1)...].prefix { $0.depth > depth }.filter { $0.depth == depth + 1 }
+}
+
+/// Whether every input here, each holding the folder p, has it by one C4 ID.
+private func haveOneID(_ inputs: [Input], _ p: ByteKey) -> Bool {
+    inputs.allSatisfy { $0.id(p) == inputs[0].id(p) }
+}
+
+/// Throws for the first folder some input carries by reference, naming it,
+/// unless every input that has it carries it so by one C4 ID: then it is one
+/// folder whatever it holds. shareListings has run. With inAll (what is in
+/// every input is asked), a folder some input lacks is passed over. Without
+/// (what is in any), one C4 ID that others list in full will do too: a
+/// listing left unshared has a folder in it whose contents were never
+/// stated, and what they list there is what is known.
+private func requireSeen(_ inputs: [Input], _ operation: String, inAll: Bool) throws {
+    for p in inputs.reduce(into: Set<ByteKey>(), { $0.formUnion($1.oneLine) }).sorted() {
+        let having = inputs.filter { $0.entries[p] != nil }
+        if inAll && having.count < inputs.count { continue }
+        if haveOneID(having, p) && having.allSatisfy({ $0.oneLine.contains(p) || !inAll && $0.listsInFull(p) }) { continue }
+        throw C4MError.unseenFolder(p.string, having.first { $0.oneLine.contains(p) }!.id(p)!, operation)
+    }
+}
+
+/// The manifests, each folder one of them carries by reference listed from
+/// another that lists the folder at the same path with the same C4 ID: one
+/// C4 ID is one listing. The children are checked against it before they are
+/// used, so a folder listed in part, or edited, under its old C4 ID answers
+/// for no other; nor does one whose listing doesn't state what every folder
+/// in it holds. As the reference's shareListings.
+private func shareListings(_ manifests: [Manifest]) -> [Manifest] {
+    var out = manifests
+    while true {
+        let paths = out.map { fullPaths($0.entries) }
+        var wanted: [ByteKey: Set<C4ID>] = [:]
+        for (m, paths) in zip(out, paths) {
+            for i in m.entries.indices where carriedByRef(m.entries, i) {
+                wanted[paths[i], default: []].insert(m.entries[i].c4id!)
+            }
+        }
+        var found: [ByteKey: [C4ID: [Entry]]] = [:]
+        for (m, paths) in zip(out, paths) where !wanted.isEmpty {
+            for i in m.entries.indices {
+                guard let id = m.entries[i].c4id, wanted[paths[i]]?.contains(id) == true, found[paths[i]]?[id] == nil else { continue }
+                let kids = children(m.entries, i)
+                if statesAll(kids) && areListing(kids, of: id) {
+                    found[paths[i], default: [:]][id] = kids
+                }
+            }
+        }
+        if found.isEmpty { return out }
+        for (k, paths) in paths.enumerated() {
+            let entries = out[k].entries
+            out[k].entries = entries.indices.flatMap { i in
+                carriedByRef(entries, i) ? [entries[i]] + (found[paths[i]]?[entries[i].c4id!] ?? []) : [entries[i]]
+            }
+        }
+    }
+}
+
+/// Whether entries, one folder's children, are the listing with this C4 ID.
+private func areListing(_ entries: [Entry], of id: C4ID?) -> Bool {
+    !entries.isEmpty && Manifest(entries: entries).canonicalC4ID() == id
+}
+
+/// Whether entries, one folder's children, name every folder among them by a
+/// C4 ID. Where one is null, what that folder holds was never stated, so two
+/// inputs with this listing can still differ in it.
+private func statesAll(_ entries: [Entry]) -> Bool {
+    !entries.contains { $0.isDir && ($0.c4id?.isNil ?? true) }
+}
+
+/// Gives every folder of result that lists something, or that the operation
+/// left with nothing, the size and C4 ID of what the result holds under it
+/// (deriveDirs). One whose derived C4 ID equals the same folder's in an input
+/// is that folder, unchanged, and keeps its time, a null one included: the
+/// line it was made from is asked first, then the inputs in the order given.
+/// Any other takes now.
+///
+/// A folder with nothing listed keeps its line where every input that has it
+/// gives it so, by one C4 ID, or one of them by a null one (what it holds was
+/// never stated); so does one named in except. As the reference's
+/// deriveMergedDirs and carriedWhole.
+private func stateFolders(_ result: inout Manifest, _ inputs: [Input], now: Date, except: Set<ByteKey> = []) {
+    let paths = fullPaths(result.entries)
+    var dirs: [(index: Int, statedID: C4ID?)] = []
+    for (i, e) in result.entries.enumerated() where e.isDir && !except.contains(paths[i]) {
+        if children(result.entries, i).isEmpty {
+            let having = inputs.filter { $0.entries[paths[i]] != nil }
+            if !having.contains(where: { $0.listed.contains(paths[i]) })
+                && (haveOneID(having, paths[i]) || having.contains { $0.id(paths[i]) == nil }) { continue }
+        }
+        dirs.append((i, e.c4id))
+    }
+    deriveDirs(&result, dirs, now: now, timeOf: { i, id in
+        inputs.first { $0.id(paths[i]) == id }?.entries[paths[i]]?.timestamp
+    })
+}
+
+private extension ByteKey {
+    /// Whether the entry lies in one of these folders, at any depth.
+    func isUnder(_ folders: Set<ByteKey>) -> Bool {
+        bytes.indices.dropLast().contains { bytes[$0] == 0x2F && folders.contains(ByteKey(bytes: Array(bytes[...$0]))) }
+    }
 }
 
 // MARK: - Internal Helpers
@@ -553,6 +837,13 @@ private func mergeEqual(_ a: Entry, _ b: Entry) -> Bool {
 /// Build full paths from flat entry list.
 private func entryPaths(_ entries: [Entry]) -> [ByteKey: Entry] {
     var result: [ByteKey: Entry] = [:]
+    for (path, e) in zip(fullPaths(entries), entries) { result[path] = e }
+    return result
+}
+
+/// Each entry's full path, in the entries' order.
+private func fullPaths(_ entries: [Entry]) -> [ByteKey] {
+    var result: [ByteKey] = []
     var stack: [String] = []
 
     for e in entries {
@@ -560,8 +851,7 @@ private func entryPaths(_ entries: [Entry]) -> [ByteKey: Entry] {
             stack.removeLast()
         }
 
-        let fullPath = stack.joined() + e.name
-        result[ByteKey(fullPath)] = e
+        result.append(ByteKey(stack.joined() + e.name))
 
         if e.isDir {
             stack.append(e.name)

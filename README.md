@@ -231,6 +231,10 @@ let common = try intersect(manifest1, manifest2)
 let trimmed = try subtract(removals, from: base)
 ```
 
+Every folder in the result of `union`, `intersect` and `subtract` states the size and C4 ID of what the result holds. A folder unchanged from an input keeps its time, and any other takes the time of the call.
+
+A c4m can give a folder as one line: its C4 ID, with nothing listed under it. Where another input lists that folder by the same C4 ID, these functions and `merge` use that listing. Otherwise they, `diff` and `applyPatch` take the folder whole where the answer doesn't depend on what it holds, and throw `C4MError.unresolvedBase`, naming the folder, where it does. In `subtract`, a folder both sides have by one C4 ID is removed with everything in it.
+
 ### Three-Way Merge
 
 Merge diverged manifest states against a common ancestor.
@@ -250,7 +254,7 @@ for conflict in result.conflicts {
 }
 ```
 
-The merge follows the Go reference's `c4m.Merge`. Unchanged entries pass through and single-side changes win. When both sides change a file differently, the conflict is reported and both versions are kept: the newer under the name, the other as `NAME.conflict`. A file on one side and a folder of the same name on the other is reported as a conflict on that name, with both kept, so resolve every conflict before using the result. A file whose C4 ID is null is the same change as another only when their lines are identical. Every folder the merge changes states the size and C4 ID of what the result holds, and the time of the merge; a folder it doesn't change keeps its line.
+The merge follows the Go reference's `c4m.Merge`. Unchanged entries pass through and single-side changes win. When both sides change a file differently, the conflict is reported and both versions are kept: the newer under the name, the other as `NAME.conflict`. A file on one side and a folder of the same name on the other is reported as a conflict on that name, with both kept, so resolve every conflict before using the result. A file whose C4 ID is null is the same change as another only when their lines are identical. Every folder the merge changes states the size and C4 ID of what the result holds, and the time of the merge; a folder unchanged from any input keeps that input's time. Where the answer depends on what a folder given as one line holds, `merge` throws `C4MError.unresolvedBase`, naming the folder.
 
 ### Patch Chains
 

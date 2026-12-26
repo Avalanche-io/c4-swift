@@ -94,9 +94,13 @@ struct SubtractAncestorsTests {
     func removingAFolderLine() throws {
         // Through 1.0.26 this put gone.txt, mid.txt and deep/ under top-level
         // order after top.txt, and they read back under the wrong folder.
+        // The line has a null C4 ID: one with sub/'s C4 ID and nothing
+        // listed stands for the whole folder (ByReferenceVectorTests).
         let base = try Self.base()
         var remove = Manifest()
-        remove.addEntry(try #require(Self.line(base, "sub/")))
+        var line = try #require(Self.line(base, "sub/"))
+        line.c4id = nil
+        remove.addEntry(line)
         let r = try subtract(remove, from: base, now: Self.now)
         try Self.readsBackAsMeant(r, Self.paths(base))
         // Every folder still holds what it held: each is the base's line.
