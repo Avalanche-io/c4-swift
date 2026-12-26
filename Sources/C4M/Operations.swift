@@ -577,6 +577,14 @@ private func ensureFolders(_ merged: inout [ByteKey: Entry]) {
 /// listed and nothing else. A patch that restates a folder the base lists by
 /// another C4 ID with nothing under it throws `C4MError.invalidEntry`: the
 /// base's children would sit under a line that doesn't name them.
+///
+/// A folder line the patch adds or changes, with something listed under it
+/// and a C4 ID, must state the C4 ID and, when not null, the size of what the
+/// folder holds once the whole patch is applied. One that doesn't throws
+/// `C4MError.invalidEntry`, naming the folder and both values, and so does
+/// decoding a chain that holds it; neither value is derived again to fit. A
+/// line restated unchanged is not checked. Through 1.0.28 such a patch was
+/// applied, and the result's folder kept the wrong line.
 public func applyPatch(base: Manifest, patch: Manifest) throws -> Manifest {
     try requirePatchApplies(patch, to: base)
     let state = Input(base)
@@ -601,6 +609,12 @@ public func applyPatch(base: Manifest, patch: Manifest) throws -> Manifest {
         guard let was = state.id(p), let now = patchMap[p]?.c4id, !now.isNil, now != was else { continue }
         throw C4MError.invalidEntry(0, "\(p.string) is restated by the C4 ID \(now.string) with nothing listed under it, "
             + "where the state lists the children of \(was.string); list the children that change")
+    }
+
+    // Folder lines the patch adds or changes, with something under them.
+    let changed = deepened.filter { path in
+        guard let line = patchMap[path], let id = line.c4id, !id.isNil else { return false }
+        return state.entries[path].map { !entriesIdentical($0, line) } ?? true
     }
 
     for (path, patchEntry) in patchMap {
@@ -629,7 +643,33 @@ public func applyPatch(base: Manifest, patch: Manifest) throws -> Manifest {
 
     // The result carries the list of every range it holds, from the patch
     // or the base; a range the patch removed takes its list with it.
-    return manifestFromPaths(resultMap, lists: [patch.rangeData, base.rangeData])
+    let result = manifestFromPaths(resultMap, lists: [patch.rangeData, base.rangeData])
+    try requireStated(changed, in: result)
+    return result
+}
+
+/// Throws for the first of these folders of m whose line doesn't state what m
+/// lists under it: its C4 ID is that of its one-level listing, and its size,
+/// when not null, is the one its contents give (a null size among them gives
+/// none). m is not changed. As the reference's checkRestated.
+private func requireStated(_ folders: Set<ByteKey>, in m: Manifest) throws {
+    if folders.isEmpty { return }
+    for (i, path) in fullPaths(m.entries).enumerated() where folders.contains(path) {
+        let line = m.entries[i]
+        let id = Manifest(entries: children(m.entries, i)).canonicalC4ID()
+        var size = line.size
+        if size >= 0 {
+            var scope = Manifest(entries: [line] + m.entries[(i + 1)...].prefix { $0.depth > line.depth })
+            scope.entries[0].size = -1
+            scope.canonicalize()
+            size = scope.entries[0].size
+        }
+        if id == line.c4id && size == line.size { continue }
+        func text(_ n: Int64) -> String { n < 0 ? "-" : String(n) }
+        throw C4MError.invalidEntry(0, "the folder \(path.string) states size \(text(line.size)) and C4 ID \(line.c4id!.string); "
+            + "what it holds after the patch gives size \(text(size)) and C4 ID \(id.string): "
+            + "its line is not the folder it lists, so the patch is refused")
+    }
 }
 
 // MARK: - Folders Given as One Line

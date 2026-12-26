@@ -18,7 +18,7 @@ let package = Package(
         .testTarget(
             name: "C4MTests",
             dependencies: ["C4M"],
-            resources: [.copy("Vectors"), .copy("EpochSecondVector"), .copy("ChainVector"), .copy("DeepenVector"), .copy("LinkTargetVector"), .copy("BackslashNameVector"), .copy("DamagedLineVector"), .copy("UnicodeNameVector"), .copy("NameRuleVector"), .copy("NameEscapeVector"), .copy("SafeNameVector"), .copy("ChildlessDirVector"), .copy("SequenceNullSizeVector"), .copy("SequenceSizeVector"), .copy("RangeDataVector"), .copy("ChainBaseVector"), .copy("SubtractVector"), .copy("FolderTimeVector"), .copy("MergeVector"), .copy("ByReferenceVector"), .copy("SiblingFoldVector"), .copy("RangeRoundtripVector"), .copy("RangeRoundtripUnfolded"), .copy("SequenceKeyVector"), .copy("LinkFoldVector"), .copy("LegacyCheckpointVector"), .copy("IDParseVector")]
+            resources: [.copy("Vectors"), .copy("EpochSecondVector"), .copy("ChainVector"), .copy("DeepenVector"), .copy("LinkTargetVector"), .copy("BackslashNameVector"), .copy("DamagedLineVector"), .copy("UnicodeNameVector"), .copy("NameRuleVector"), .copy("NameEscapeVector"), .copy("SafeNameVector"), .copy("ChildlessDirVector"), .copy("SequenceNullSizeVector"), .copy("SequenceSizeVector"), .copy("RangeDataVector"), .copy("ChainBaseVector"), .copy("SubtractVector"), .copy("FolderTimeVector"), .copy("MergeVector"), .copy("ByReferenceVector"), .copy("ChangedFolderVector"), .copy("SiblingFoldVector"), .copy("RangeRoundtripVector"), .copy("RangeRoundtripUnfolded"), .copy("SequenceKeyVector"), .copy("LinkFoldVector"), .copy("LegacyCheckpointVector"), .copy("IDParseVector")]
         ),
     ]
 )

@@ -270,7 +270,7 @@ let manifest = try Manifest.unmarshal(chainedC4MText)
 let updated = try applyPatch(base: original, patch: changes)
 ```
 
-Patch semantics: an entry identical to the base means removal, except a directory restated with entries under it, which is deepened; a new entry means addition; a different entry at the same path means modification.
+Patch semantics: an entry identical to the base means removal, except a directory restated with entries under it, which is deepened; a new entry means addition; a different entry at the same path means modification. A folder line the patch adds or changes, with entries under it, must state the size and C4 ID of what the folder holds once the patch is applied, or the patch is refused with `C4MError.invalidEntry`.
 
 ### SafeName
 
